@@ -823,7 +823,7 @@ function renderFixes(record) {
     );
   };
   $("fixes-out").replaceChildren(
-    el("div", { class: "table-wrap" }, el("table", { class: "data-table fixes-table" },
+    el("div", { class: "table-wrap fixes-wrap" }, el("table", { class: "data-table fixes-table" },
       el("thead", {}, el("tr", {}, ["Change", "Type", "Success", "Effect", "95% range", "Trade-off"].map((t) => el("th", { text: t })))),
       el("tbody", {}, row(results[0], true), ranked.map((item) => row(item, false))),
     )),

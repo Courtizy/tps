@@ -190,7 +190,9 @@
 
   function dayChart(p) {
     const days = p.days;
-    const W = 640, H = 230, left = 34, right = 10, top = 12, bottom = 44;
+    // Phones get a narrower drawing so every day fits the width at a readable size, with no sideways scroll.
+    const narrow = window.matchMedia("(max-width: 600px)").matches;
+    const W = narrow ? 340 : 640, H = narrow ? 250 : 230, left = narrow ? 30 : 34, right = narrow ? 4 : 10, top = 12, bottom = 44;
     const yMax = Math.max(4, Math.ceil(Math.max(...days.map((d) => Math.max(d.available_p90, d.needed))) + 1));
     const step = (W - left - right) / days.length;
     const x = (i) => left + step * (i + 0.5);
@@ -206,6 +208,7 @@
     const svgEl = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Jets ready each day against what the day needs. Choose a day for its detail.` },
         ticks.map((v) => s("g", {}, s("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), class: "rx-gridline" }),
           s("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "rx-axis" }, String(v)))),
+        narrow ? s("text", { x: left - 4, y: H - 8, "text-anchor": "end", class: "rx-axis" }, "miss") : null,
         days.map((d, i) => {
           const g = s("g", { class: "rx-col", tabindex: "0", role: "button", "aria-pressed": "false",
             "aria-label": `${d.day}: ${d.available_p50} ready typically, ${d.needed} needed, misses its schedule in ${Math.round((1 - d.p_day_met) * 100)}% of weeks` },
@@ -213,9 +216,9 @@
             s("rect", { x: x(i) - step * 0.17, y: y(d.available_p90), width: step * 0.34, height: Math.max(2, y(d.available_p10) - y(d.available_p90)), rx: 3, class: "rx-range" }),
             s("circle", { cx: x(i), cy: y(d.available_p50), r: 4, class: "rx-mid" }),
             s("line", { x1: x(i) - step * 0.36, x2: x(i) + step * 0.36, y1: y(d.needed), y2: y(d.needed), class: "rx-need" }),
-            s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: d === worst ? "rx-day is-worst" : "rx-day" }, d.day === "Next Mon" ? "Next Mon" : d.day),
+            s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: `${d === worst ? "rx-day is-worst" : "rx-day"}${narrow && d.day === "Next Mon" ? " rx-day--sm" : ""}` }, d.day),
             s("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: d === worst ? "rx-miss is-worst" : "rx-miss" },
-              d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`));
+              narrow ? `${Math.round((1 - d.p_day_met) * 100)}%` : d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`));
           g.addEventListener("mouseenter", () => pick(i));
           g.addEventListener("focus", () => pick(i));
           g.addEventListener("click", () => pick(i));

@@ -225,14 +225,14 @@
     const sections = [
       ["problem", "Problem", [h("p", { text: "Turn patterns are usually checked against average rates, and averages hide how often a week fails. This model answers one question: for a given weekly pattern, how likely is it to hold?" })]],
       ["inputs", "Inputs and sources", [
-        h("div", { class: "table-wrap" }, h("table", { class: "data-table" },
+        h("div", { class: "table-wrap" }, h("table", { class: "data-table stack-table" },
           h("thead", {}, h("tr", {}, ["Input", "Value", "Source", "Status"].map((t) => h("th", { text: t })))),
           h("tbody", {}, [
             ["Weekly turn pattern", "per preset", "Synthetic example units", "Set"],
             ["Maintenance event rates", `MC ${pct(inp.mc_rate)}, break ${pct(inp.break_rate)}, abort ${pct(inp.ground_abort_rate)}`, "Synthetic", "Synthetic"],
             ["Planning constraints", `Commit ${pct(inp.commit_rate)}, spares ${pct(inp.spare_rate)}`, "Synthetic", "Synthetic"],
             ["Fix windows", inp.fix_windows.map((w) => w.hours).join(" · ") + " h", "Model setting", "Set"],
-          ].map((r) => h("tr", {}, r.map((c) => h("td", { text: c })))))) ),
+          ].map((r) => h("tr", {}, r.map((c, i) => h("td", { text: c, "data-label": ["Input", "Value", "Source", "Status"][i] })))))) ),
         h("p", { class: "note", text: "Values tied to policy appear here only after the public-release review." })]],
       ["model", "The model", [
         h("ol", { class: "steps" },

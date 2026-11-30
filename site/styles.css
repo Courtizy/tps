@@ -445,7 +445,7 @@ a.button.primary { background: var(--brand-fill); border-color: var(--brand-fill
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chooser .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 0.25rem; }
   .chips button { flex: 0 0 auto; }
-  .method-nav { position: static; display: flex; overflow-x: auto; gap: 0.5rem; }
+  .method-nav { position: static; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
   .method-nav .eyebrow { display: none; }
   .method-nav .link-button { min-height: 44px; white-space: nowrap; }
   .brand-header__inner .app-status { margin-left: 0; }
@@ -746,11 +746,13 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 
 /* ---------------------------------------------------------------- Planner: four steps, run beside the plan */
 .stepper { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+.plan-body { container-type: inline-size; }
+@container (max-width: 620px) { .stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stepper button { width: 100%; display: flex; gap: 0.5rem; align-items: flex-start; text-align: left; padding: 0.55rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius-control, 8px); background: transparent; color: var(--ink-secondary); cursor: pointer; font: inherit; }
 .stepper button:hover { border-color: var(--accent); }
 .stepper-n { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--line); }
 .stepper-t { display: flex; flex-direction: column; font-weight: 600; font-size: 0.9rem; line-height: 1.25; min-width: 0; }
-.stepper-t small { font-weight: 400; font-size: 0.75rem; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper-t small { font-weight: 400; font-size: 0.75rem; color: var(--ink-muted); white-space: normal; overflow-wrap: anywhere; }
 .stepper button[aria-current="step"] { border-color: var(--brand-fill); box-shadow: inset 0 0 0 1px var(--brand-fill); color: var(--ink); }
 .stepper button[aria-current="step"] .stepper-n { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand-fill); }
 .stepper button.is-done .stepper-n { color: var(--status-good-text, var(--status-good)); border-color: var(--status-good); }
@@ -906,14 +908,37 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .rx-main { order: 2; }
   .rx-side > :not(.rx-ex) { order: 3; }
 }
-@media (max-width: 600px) {
-  .rx-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .rx-chart svg { min-width: 520px; }
-}
+.rx-day--sm { font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } *, *::before, *::after { transition: none !important; } }
 
 /* Touch targets: at least 44px on touch screens (WCAG 2.5.5 target size). */
 @media (pointer: coarse) {
   button, .button, select, .app-tabs a, #stepper button, .rx-ex button, .rx-lev, summary { min-height: 44px; }
   input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+}
+
+/* Analyst fixes table: in a narrow column each change becomes a small card, so no column hides off the side. */
+.fixes-wrap { container-type: inline-size; overflow-x: visible; }
+@container (max-width: 760px) {
+  .fixes-table thead { display: none; }
+  .fixes-table, .fixes-table tbody { display: block; width: 100%; }
+  .fixes-table tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 0.15rem 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .fixes-table td, .fixes-table td.cost, .fixes-table td:first-child { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  .fixes-table td:nth-child(1) { grid-column: 1 / -1; font-weight: 600; }
+  .fixes-table td:nth-child(2) { grid-column: 1 / -1; font-size: 0.8rem; }
+  .fixes-table td:nth-child(3) { grid-column: 1; }
+  .fixes-table td:nth-child(4) { grid-column: 2; }
+  .fixes-table td:nth-child(5), .fixes-table td:nth-child(6) { grid-column: 1 / -1; color: var(--ink-secondary); font-size: 0.85rem; }
+  .fixes-table td:nth-child(5):not(:empty)::before { content: "95% range "; }
+}
+
+/* Small reference tables stack into label/value rows on phones instead of scrolling sideways. */
+@media (max-width: 600px) {
+  .stack-table thead { display: none; }
+  .stack-table, .stack-table tbody, .stack-table tr { display: block; }
+  .stack-table tr { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+  .stack-table td { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; border: 0; text-align: right; }
+  .stack-table td::before { content: attr(data-label); color: var(--ink-secondary); text-align: left; flex: none; }
+  .stack-table td:first-child { font-weight: 600; }
+  .stack-table td:first-child::before { content: none; }
 }
