@@ -138,3 +138,19 @@ def monthly_profile(csv_text: str) -> str:
         return json.dumps(profile(str(csv_text)))
     except (ValueError, KeyError) as error:
         return json.dumps({"errors": [str(error)]})
+
+
+def combine(levers_json: str, base_metrics_json: str, changes_json: str) -> str:
+    """The two changes that help most on this run, made together [L-6], or null.
+
+    changes: [{"label", "metrics"}] from running each lever on the run's seed."""
+    from tps.L3_levers.levers import combined_lever
+    p0 = json.loads(base_metrics_json)["probability_success"]
+    gains = {c["label"]: 100 * (c["metrics"]["probability_success"] - p0) for c in json.loads(changes_json)}
+    return json.dumps(combined_lever(json.loads(levers_json), gains))
+
+
+def risk(base_metrics_json: str, changes_json: str) -> str:
+    """Initial and residual risk for a plan and its tested changes [D-4]."""
+    from tps.L3_levers.risk import assess
+    return json.dumps(assess(json.loads(base_metrics_json), json.loads(changes_json)))

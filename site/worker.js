@@ -38,6 +38,8 @@ self.onmessage = async (event) => {
     else if (type === "monthly_profile") text = api.monthly_profile(payload.csv);
     else if (type === "tempo") text = api.tempo(payload.sute, payload.pai, payload.days);
     else if (type === "replay") text = api.replay(payload.config, payload.seed, payload.week);
+    else if (type === "combine") text = api.combine(payload.levers, payload.base, payload.changes);
+    else if (type === "risk") text = api.risk(payload.base, payload.changes);
     else if (type === "patterns_analyze") text = api.patterns_analyze(payload.config, payload.results, payload.target);
     else throw new Error(`Unknown request: ${type}`);
     self.postMessage({ id, ok: true, result: JSON.parse(text) });

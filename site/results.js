@@ -33,6 +33,10 @@
   function changeName(fix, cfg) {
     const L = fix.label;
     let m;
+    if (fix.kind === "combined" && fix.parts) {
+      const [a, b] = fix.parts.map((label) => changeName({ label }, cfg).name);
+      return { name: `${a} and ${b}`, sub: "The two best changes together" };
+    }
     if ((m = L.match(/^One more spare on (\w+)$/))) return { name: `+1 spare on ${DAY[m[1]] || m[1]}`, sub: "" };
     if (L === "One more spare every day") return { name: "+1 spare each day", sub: "One more spare on every flying day" };
     if (L === "One more spare where commit allows") return { name: "+1 spare where commit allows", sub: "Days already at commit are left as they are" };
@@ -312,7 +316,7 @@
     const paired = p.insights.paired;
     const PLOT = 420;
     const X = (v) => (v / 100) * PLOT;
-    const best = fixes.filter((f) => f.label !== "Allow 2407 adds" && f._group === "helps")[0];
+    const best = fixes.filter((f) => f.label !== "Allow 2407 adds" && !(f.parts || []).includes("Allow 2407 adds") && f._group === "helps")[0];
     const row = (f) => {
       const n = changeName(f, cfg);
       const goal = b0 < BAR * 100 && f._rate >= BAR * 100;
@@ -334,7 +338,8 @@
           n.sub ? h("span", { class: "rx-small", text: n.sub }) : null,
           goal ? h("span", { class: "pill rx-goal-pill", text: "★ Reaches 85%" }) : null,
           r.share_weeks_with_2407_adds > 0 ? h("span", { class: "rx-small", text: `About ${r.adds_2407_per_week.toFixed(1)} adds a week` }) : null,
-          h("span", { class: "rx-small" }, h("span", { class: "rx-risk", text: "Risk: " }), riskText(f, base))),
+          h("span", { class: "rx-small" }, h("span", { class: "rx-risk", text: "Risk: " }), riskText(f, base)),
+          levelOf(p, f.label) ? h("span", { class: "rx-small" }, "Overall risk ", badge(levelOf(p, f.label)), " (today ", badge(p.insights.risk.initial_overall), ")") : null),
         h("span", { class: "rx-lev__plot", "aria-hidden": "true" },
           h("span", { class: "rx-lev__line", style: `left:${lo}px;width:${wid}px` }),
           f._low !== null && f._high > f._low ? h("span", { class: "rx-lev__ci", style: `left:${X(b0 + f._low)}px;width:${Math.max(3, X(f._high - f._low))}px` }) : null,
@@ -387,12 +392,177 @@
           h("li", { text: "What works: an aircraft ready to cover a loss." }))) : null);
   }
 
-  /* ------------------------------------------------------------ 4 · how sure */
+  /* ------------------------------------------------------------ 4 · risk [D-1..D-5] */
+  // Display only: hazards, categories, levels and exposure come from the engine (tps.L3_levers.risk).
+  const LEVEL = { L: "Low", M: "Medium", H: "High", EH: "Extremely high" };
+  const badge = (lvl, long) => h("span", { class: `rx-lvl rx-lvl--${lvl}`, text: long ? LEVEL[lvl].toUpperCase() : lvl, title: LEVEL[lvl] });
+  function levelOf(p, label) {
+    const r = p.insights.risk;
+    const c = r && r.changes.find((x) => x.label === label);
+    return c ? c.overall : null;
+  }
+  function recFix(p) {
+    const r = p.insights.risk;
+    return r && r.recommended ? (p.insights.fixes || []).find((f) => f.label === r.recommended) : null;
+  }
+
+  function matrix(r, compact) {
+    const pins = {};
+    r.hazards.forEach((hz, i) => {
+      const add = (cat, kind) => { (pins[`${hz.severity}${cat}`] ||= []).push(h("span", { class: `rx-pin rx-pin--${kind}`, text: String(i + 1), title: `${hz.label}: ${kind === "i" ? "today" : "with the change"}` })); };
+      add(hz.initial.category, "i");
+      if (hz.residual) add(hz.residual.category, "r");
+    });
+    return h("div", { class: `rx-mx${compact ? " rx-mx--sm" : ""}`, role: "img", "aria-label": "Risk matrix: severity by probability, with each hazard placed today and with the change" },
+      h("span", {}), r.matrix.columns.map((c, i) => h("span", { class: "rx-mx__hd", title: r.matrix.probability[i].name, text: c })),
+      r.matrix.rows.map((row) => [
+        h("span", { class: "rx-mx__rh", text: `${row} ${r.matrix.severity[row]}` }),
+        r.matrix.cells[row].map((lvl, i) => {
+          const here = pins[`${row}${r.matrix.columns[i]}`];
+          return h("span", { class: `rx-mx__c rx-lvl--${lvl}` }, here ? h("span", { class: "rx-mx__pins" }, here) : lvl);
+        })]));
+  }
+
+  function riskSection(p) {
+    const r = p.insights.risk;
+    if (!r) return null;
+    const rec = recFix(p), cfg = p.record.config;
+    const recName = rec ? changeName(rec, cfg).name : null;
+    const share = (x) => (x === 0 ? "0%" : x < 0.001 ? `${(x * 100).toFixed(2)}%` : pct(x, 1));
+    return h("section", { class: "card rx-sec", "aria-labelledby": "rx-risk" },
+      h("div", { class: "rx-sec__top" },
+        h("span", { class: "rx-step", text: "4 · RISK" }),
+        h("button", { type: "button", class: "secondary small no-print", onclick: () => printBrief(p), text: "Print decision brief" })),
+      h("h2", { id: "rx-risk", class: "rx-title", text: rec ? "Risk today, and with the best change" : "Risk today" }),
+      h("div", { class: "rx-risk-shift" },
+        badge(r.initial_overall, true),
+        rec ? [h("span", { "aria-hidden": "true", text: "→" }), badge(r.residual_overall, true)] : null,
+        h("span", { class: "rx-muted", text: rec ? `with ${recName}, the change with the largest gain. Risk is shown to inform; changes are still ranked by gain.` : "No tested change helps by a point or more, so there is no residual column." })),
+      h("div", { class: "rx-risk-grid" },
+        h("div", {}, matrix(r),
+          h("p", { class: "rx-small rx-muted", text: "○ today · ● with the change. Columns: probability, the share of simulated weeks (DAFPAM 90-803 bands): A Frequent, above 10%; B Likely, above 1%; C Occasional, above 0.1%; D Seldom, above 0.0001%; E Unlikely. Severity is a suggestion; the unit sets it." })),
+        h("div", { class: "table-wrap" }, h("table", { class: "data-table rx-risk-table stack-table" },
+          h("thead", {}, h("tr", {}, h("th", { text: "#" }), h("th", { text: "Hazard, per week" }), h("th", { text: "Today" }), rec ? h("th", { text: "With the change" }) : null, h("th", { text: "In a year" }))),
+          h("tbody", {}, r.hazards.map((hz, i) => h("tr", {},
+            h("td", { "data-label": "#", text: String(i + 1) }),
+            h("td", { "data-label": "Hazard" }, h("span", {}, hz.label, h("span", { class: "rx-small rx-muted", text: ` · ${hz.severity_name}` }))),
+            h("td", { class: "num", "data-label": "Today" }, h("span", {}, `${share(hz.initial.share)} `, badge(hz.initial.level), ` ${hz.initial.category}`)),
+            rec ? h("td", { class: "num", "data-label": "With the change" }, h("span", {}, `${share(hz.residual.share)} `, badge(hz.residual.level), ` ${hz.residual.category}`)) : null,
+            h("td", { class: "num", "data-label": "In a year", text: rec ? `${pct(hz.initial.year)} → ${pct(hz.residual.year)}` : pct(hz.initial.year) }))))))),
+      h("p", { class: "rx-small rx-muted", text: `"In a year": the chance it happens at least once in ${r.weeks_a_year} weeks. Matrix: the standard joint risk assessment matrix in DAFI 90-802; check it against your MAJCOM or wing supplement.` }));
+  }
+
+  /* ------------------------------------------------------------ the decision brief (one Letter page) */
+  function briefSheet(p) {
+    const r = p.insights.risk, cfg = p.record.config, m = p.record.metrics;
+    const b0 = m.probability_success;
+    const { fixes } = fixRows(p);
+    const helping = r ? r.changes.filter((c) => c.helps).sort((a, b) => b.gain - a.gain) : [];
+    const rec = r && r.recommended ? fixes.find((f) => f.label === r.recommended) : null;
+    const other = rec ? fixes.find((f) => f.label !== rec.label && f.kind !== "combined" && helping.some((c) => c.label === f.label)) : null;
+    const combo = fixes.find((f) => f.kind === "combined");
+    const opt = (key, fix, name) => {
+      const met = fix ? fix.record.metrics : m;
+      return { key, name, p: met.probability_success, lo: met.ci95_low, hi: met.ci95_high, gain: fix ? fix._gain : 0,
+        cost: fix ? fix.cost : "No new cost.", level: fix ? levelOf(p, fix.label) : r ? r.initial_overall : null, rec: fix && rec && fix.label === rec.label };
+    };
+    const opts = [opt("A", null, "As written")];
+    if (other) opts.push(opt("B", other, changeName(other, cfg).name));
+    if (rec) opts.push(opt(other ? "C" : "B", rec, changeName(rec, cfg).name));
+    const recOpt = opts.find((o) => o.rec);
+    const title = p.live ? "Approve the weekly flying schedule" : `Approve the ${p.unit_name}'s weekly flying schedule`;
+    const bluf = recOpt
+      ? [h("b", { text: `Recommend Option ${recOpt.key}: ${recOpt.name.replace(/^\+/, "one more ")}.` }),
+        ` The week holds ${pct(recOpt.p, 1)} of the time instead of ${pct(b0, 1)}${recOpt.p >= BAR ? ", clearing the 85% bar" : b0 < BAR ? ", still under the 85% bar" : ""}. ${recOpt.cost.replace(/\.?$/, ".")} Risk goes from `, badge(r.initial_overall, true), " to ", badge(r.residual_overall, true), "."]
+      : [h("b", { text: "Approve the schedule as written." }), ` It holds ${pct(b0)} of weeks; no tested change gains a point.`];
+    // chart
+    const lo = Math.max(0, Math.floor(Math.min(...opts.map((o) => o.lo || o.p)) * 10) / 10 - 0.1), W = 400, L = 26, R = 360;
+    const X = (v) => L + (v - lo) / (1 - lo) * (R - L);
+    const rowH = 32, Hh = opts.length * rowH + 22;
+    const chart = s("svg", { viewBox: `0 0 ${W} ${Hh}`, width: "100%", role: "img", "aria-label": "Weeks that hold, by option" },
+      [lo, (lo + 1) / 2, 1].map((t) => [s("line", { x1: X(t), x2: X(t), y1: 2, y2: Hh - 16, stroke: "#D5DAE0" }),
+        s("text", { x: X(t), y: Hh - 4, "text-anchor": "middle", "font-size": 9, fill: "#4A5866", "font-family": "JetBrains Mono" }, `${Math.round(t * 100)}%`)]),
+      opts.map((o, i) => {
+        const y = 6 + i * rowH;
+        return [s("text", { x: 0, y: y + 13, "font-size": 10, fill: "#4A5866", "font-family": "JetBrains Mono" }, o.key),
+          s("rect", { x: L, y, width: Math.max(1, X(o.p) - L), height: 18, fill: o.rec ? "#0A8D83" : "#B4410C", opacity: o.key === "A" || o.rec ? 1 : 0.75 }),
+          o.lo !== undefined && o.hi > o.lo ? s("line", { x1: X(o.lo), x2: X(o.hi), y1: y + 9, y2: y + 9, stroke: "#111A24", "stroke-width": 1.4 }) : null,
+          s("text", { x: X(Math.max(o.p, o.hi || 0)) + 5, y: y + 13, "font-size": 10, "font-weight": 600, fill: "#111A24", "font-family": "JetBrains Mono", stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, (o.p * 100).toFixed(1))];
+      }),
+      BAR > lo ? [s("line", { x1: X(BAR), x2: X(BAR), y1: 0, y2: Hh - 16, stroke: "#875D00", "stroke-dasharray": "4 3", "stroke-width": 1.5 }),
+        s("text", { x: X(BAR) + 3, y: 8, "font-size": 9, fill: "#875D00" }, "85% bar")] : null);
+    // why, watch, how sure: words around engine numbers
+    const days = p.days.filter((d) => d.day !== "Next Mon");
+    const worst = days.reduce((a, d) => (d.p_day_met < a.p_day_met ? d : a), days[0]);
+    const cause = m.causes.main_cause;
+    const causeShare = m.causes.all_weeks.shares ? m.causes.all_weeks.shares[cause] : null;
+    const causeWords = { lost_abort_uncovered: "ground aborts after the day's spares are used", lost_turn_short: "aircraft not turned in time for a later go", lost_first_go_short: "too few aircraft for a first go" }[cause];
+    const why = [causeWords && causeShare ? `${pct(causeShare)} of lost sorties are ${causeWords}.` : "",
+      worst ? `${DAY[worst.day]} misses its plan most (${pct(1 - worst.p_day_met, 1)} of weeks).` : "",
+      `Next Monday is short of ${m.recovery.target} ready aircraft in ${pct(m.recovery.share_short, 1)} of weeks.`].join(" ");
+    const watch = [];
+    if (combo && rec) watch.push(`${changeName(combo, cfg).name} together: ${pct(combo.record.metrics.probability_success, 1)}${combo.record.metrics.probability_success < rec.record.metrics.probability_success ? `, worse than ${changeName(rec, cfg).name} alone` : ""}.`);
+    let flat = fixes.filter((f) => f._group === "little").map((f) => changeName(f, cfg).name);
+    const weekend = flat.filter((n) => /^Weekend recovery/.test(n));
+    if (weekend.length > 1) flat = [...flat.filter((n) => !weekend.includes(n)), `weekend shifts (${weekend.map((n) => n.match(/(\d+) h/)[1]).join(", ")} h)`];
+    if (flat.length) watch.push(`Little or no effect: ${flat.join("; ")}.`);
+    const seeds = p.insights.paired ? p.insights.paired.baseline : null;
+    const half = fixes.filter((f) => f._low !== null).map((f) => (f._high - f._low) / 2);
+    const margin = (p.insights.margins || []).find((x) => x.status === "reaches_at");
+    const sure = (seeds ? `Six seeds agree within ${(Math.max(...seeds) - Math.min(...seeds)).toFixed(1)} points${half.length ? `; option gains repeat within ±${Math.max(...half).toFixed(1)}` : ""}.`
+      : `The 95% range is ${(m.ci95_low * 100).toFixed(1)} to ${(m.ci95_high * 100).toFixed(1)}%; each change ran on one seed.`) +
+      ` The inputs matter more than the simulation${margin ? `: ${margin.sentence.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}` : ""}. Re-run if break, abort or MC rates move.`;
+    const inp = p.simulation.inputs, fw = inp.fix_windows || (cfg.rates || {}).fix_windows || [];
+    const inputs = `Inputs: PAI ${inp.pai} · MC ${pct(inp.mc_rate)} · break ${pct(inp.break_rate, 1)} · abort ${pct(inp.ground_abort_rate, 1)}` +
+      (fw.length ? ` · fixed ${fw.map((w) => `${w.hours} h ${pct(w.rate)}`).join(", ")}` : "") + ` · ${inp.weekly_sorties} planned, ${inp.required_sorties} required`;
+    const date = new Date(p.record.created_at || Date.now()).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+    const share = (x) => (x === 0 ? "0%" : x < 0.001 ? `${(x * 100).toFixed(2)}%` : pct(x, 1));
+    return h("article", { class: "brief-sheet" },
+      h("div", { class: "brief-cls", text: p.live ? "PERSONAL PROJECT · PUBLIC OR SYNTHETIC INPUTS ONLY" : "SYNTHETIC EXAMPLE · NOT UNIT DATA" }),
+      h("header", { class: "brief-top" },
+        h("div", {}, h("div", { class: "brief-small", text: `Decision brief · Group Commander · ${date}${p.live ? ` · ${p.unit_name}` : ""}` }), h("div", { class: "brief-title", text: title })),
+        h("div", { class: "brief-small brief-mono brief-right" }, `TPS ${p.model_version}`, h("br"), `${p.simulation.runs_used.toLocaleString("en-US")} weeks · seed ${p.simulation.seed}`)),
+      h("div", { class: "brief-bluf" }, bluf),
+      h("div", { class: `brief-opts brief-opts--${opts.length}` }, opts.map((o) => h("div", { class: `brief-opt${o.rec ? " is-rec" : ""}` },
+        h("div", { class: "brief-tag", text: `Option ${o.key}${o.rec ? " · recommended" : ""}` }),
+        h("b", { text: o.name }),
+        h("div", { class: "brief-big brief-mono", text: pct(o.p, 1) }),
+        h("div", { class: "brief-small", text: o.key === "A" ? `of weeks hold · fails ${Math.round((1 - o.p) * 100)} in 100` : `${pts(o.gain)} points · ${o.p >= BAR ? "clears the bar" : "under the bar"}` }),
+        h("p", { text: o.cost }),
+        o.level ? badge(o.level, true) : null))),
+      h("div", { class: "brief-grid" },
+        h("div", {},
+          h("h3", { text: "Weeks that hold, with the 95% range" }), chart,
+          h("h3", { text: "Why weeks fail as written" }), h("p", { text: why }),
+          watch.length ? [h("h3", { text: "Watch" }), h("p", { text: watch.join(" ") })] : null),
+        r ? h("div", {},
+          h("h3", { text: rec ? "Risk, today ○ to with the change ●" : "Risk today" }),
+          matrix(r, true),
+          h("div", { class: "brief-small", text: "Columns: probability per week (A above 10%, B 1–10%, C 0.1–1%, D under 0.1%). Rows: severity, set by the unit." }),
+          h("table", { class: "brief-table" }, h("tbody", {}, r.hazards.map((hz, i) => h("tr", {},
+            h("td", {}, h("span", { class: "rx-pin rx-pin--i", text: String(i + 1) })),
+            h("td", { text: hz.label }),
+            h("td", { class: "brief-mono brief-r", text: hz.residual ? `${share(hz.initial.share)} → ${share(hz.residual.share)}` : share(hz.initial.share) })))))) : null),
+      h("h3", { text: "How sure" }), h("p", { text: sure }),
+      h("footer", { class: "brief-foot" }, h("span", { text: inputs }), h("span", { text: "Personal project · public or synthetic data only · not endorsed by DoD or the U.S. Air Force" })));
+  }
+
+  function printBrief(p) {
+    let host = document.getElementById("tps-brief-print");
+    if (!host) { host = h("div", { id: "tps-brief-print" }); document.body.append(host); }
+    host.replaceChildren(briefSheet(p));
+    document.body.classList.add("print-brief");
+    const done = () => { document.body.classList.remove("print-brief"); window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+
+  /* ------------------------------------------------------------ 5 · how sure */
   function howSure(p) {
     const k = p.kpis, paired = p.insights.paired, sim = p.simulation;
     const seeds = paired ? paired.baseline : null;
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-sure" },
-      h("span", { class: "rx-step", text: "4 · HOW SURE" }),
+      h("span", { class: "rx-step", text: "5 · HOW SURE" }),
       h("h2", { id: "rx-sure", class: "rx-title", text: "How much to trust the number" }),
       h("div", { class: "rx-rows" },
         h("div", { class: "rx-row" }, h("span", { text: "95% range for the headline" }), h("span", { class: "num", text: `${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}%` })),
@@ -415,7 +585,7 @@
           picker("Week", "scenario", index.scenarios, pick, onPick),
           picker("Losses covered by", "recovery", losses, pick, onPick)),
         keyInputs(p)),
-      h("div", { class: "rx-main" }, answer(p), why(p), change(p), howSure(p))));
+      h("div", { class: "rx-main" }, answer(p), why(p), change(p), riskSection(p), howSure(p))));
   }
 
   /* ------------------------------------------------------------ live runs (Planner) */
@@ -438,7 +608,7 @@
           spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
       kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
       risk: riskOf(m), days, record,
-      insights: { fixes: extra.fixes || null, margins: extra.margins || null, paired: null },
+      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, paired: null },
       model_version: record.model_version, commit: record.build_commit,
     };
   }
@@ -451,8 +621,8 @@
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
       h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
-    target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, howSure(p)));
+    target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, fixes ? riskSection(p) : null, howSure(p)));
   }
 
-  window.TPSResults = { render, renderLive, fromRecord, riskOf, changeName, riskText };
+  window.TPSResults = { render, renderLive, fromRecord, riskOf, changeName, riskText, printBrief, briefSheet };
 })();

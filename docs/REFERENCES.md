@@ -85,3 +85,8 @@ Public maintenance management guidance. Paragraphs referenced in `MODEL_LOGIC.md
 ---
 
 *Restricted publications are not used or cited. Planning values in TPS are always the unit's own inputs.*
+
+## Risk management
+
+- Department of the Air Force. *DAFI 90-802, Risk Management.* 20 January 2026. https://static.e-publishing.af.mil/production/1/af_se/publication/dafi90-802/dafi90-802.pdf. Risk decisions at the appropriate level of authority; the risk assessment matrix (D-3).
+- Department of the Air Force. *DAFPAM 90-803, Risk Management (RM) Guidelines and Tools.* 23 March 2022. https://static.e-publishing.af.mil/production/1/af_se/publication/dafpam90-803/dafpam90-803.pdf. The five RM steps, probability levels (¶4.5.2.1, D-2), severity (¶4.4), residual risk (¶5.1.5, ¶5.5.2, D-4), and exposure (¶4.2, D-5).

@@ -2,6 +2,12 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.16.0] - 2026-11-30
+- **Risk assessment (D-1 to D-5).** Each run is now assessed in the Air Force risk management format (DAFI 90-802, DAFPAM 90-803). Each way a week fails is a hazard, with its probability taken from the share of simulated weeks and placed in the pamphlet's percentage bands per week, and a suggested severity that the unit can change. The standard matrix gives a level for the plan as written (initial risk) and for the best change (residual risk), plus the chance of each hazard at least once a year. On the 2-Go Unit with 1 spare a day, allowing 2407 adds takes overall risk from High to Medium. Risk informs; changes are still ranked by gain.
+- **The two best changes, together (L-6).** When two changes help, the model also tests them together. On the 2-Go Unit, 2407 adds plus another spare hold 87.6% of weeks against 89.8% for adds alone, because the extra spare ties up aircraft the adds would use.
+- **Results adds a Risk section**, and every change shows its overall risk level beside its gain.
+- **A one-page decision brief.** "Print decision brief" prints a single Letter page for a Group Commander: the bottom line, the plan and up to two changes side by side with their odds, cost and risk, one chart, why weeks fail, the risk matrix before and after, and how sure the numbers are. It replaces the old one-page summary, which printed only the run card.
+
 ## [0.15.0] - 2026-11-30
 - **Each simulated week has its own random stream (A-6).** Before, one stream ran through the whole run, so a change that altered one week's draws put the plan and the changed plan out of step within 10 to 20 weeks, and "the same draws" stopped being true. Now week *i* on seed *s* always draws the same luck, whatever the change. On the 2-Go Unit, the plan and "+1 spare on Monday" now agree on 91% of weeks (93% is the most possible) instead of 60%, and the spread of a change across seeds falls by a third to a half. The six-seed intervals on Results are about half as wide.
 - Published numbers shift within their old ranges: the 2-Go Unit example holds 25.5% of weeks (was 26.2%, six-seed range 24.9 to 26.2%); 1 spare a day 80.0% (was 80.3%). Golden outputs were re-captured for this change.
