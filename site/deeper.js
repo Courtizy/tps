@@ -431,20 +431,97 @@
       body: [root], dl: null };
   }
 
+  // Pattern explorer: every week shape the pattern search screened, by size and odds.
+  function patterns(p) {
+    const S = p.insights.search;
+    if (!S || !S.results || !S.results.length) return null;
+    const DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const P = S.results.map((r, i) => ({ ...r, i, p: r.record.metrics.probability_success }));
+    const cur = P.find((r) => r.is_current) || P[0];
+    const fams = [...new Set(P.filter((r) => !r.is_current).map((r) => r.family))].sort();
+    let on = new Set(fams), frontier = true;
+    let sel = P.filter((r) => r.weekly_sorties === cur.weekly_sorties && !r.is_current).sort((a, b) => b.p - a.p)[0] || cur;
+    const xs = P.map((r) => r.weekly_sorties), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1;
+    const est = S.screenWeeks ? ` (screened at ${S.screenWeeks.toLocaleString("en-US")} weeks)` : "";
+    const chips = h("div", { class: "dd-tabs dd-chips" });
+    function paintChips() {
+      chips.replaceChildren(
+        h("button", { type: "button", class: "dd-tab", "aria-selected": String(on.size === fams.length), onclick: () => { on = on.size === fams.length ? new Set() : new Set(fams); paintChips(); fig.redraw(); }, text: "All families" }),
+        ...fams.map((f) => h("button", { type: "button", class: "dd-tab", "aria-selected": String(on.has(f) && on.size !== fams.length),
+          onclick: () => { if (on.size === fams.length) on = new Set([f]); else if (on.has(f)) on.delete(f); else on.add(f); paintChips(); fig.redraw(); } },
+          f, h("span", { class: "rx-muted num", text: ` ${P.filter((r) => r.family === f).length}` }))),
+        h("button", { type: "button", class: "dd-tab", "aria-selected": String(frontier), onclick: () => { frontier = !frontier; paintChips(); fig.redraw(); }, text: "Best at each size" }));
+    }
+    const fig = figure(320, (svg, W, H) => {
+      const c = C(), m = { l: 40, r: 14, t: 12, b: 36 };
+      const X = (v) => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => m.t + (1 - v) * (H - m.t - m.b);
+      let g = "";
+      for (let v = 0; v <= 1.0001; v += 0.2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
+      for (let v = Math.ceil(x0 / 2) * 2; v <= x1; v += W < 520 ? 4 : 2) g += tx(X(v), H - m.b + 16, v, "middle");
+      g += tx((m.l + W - m.r) / 2, H - 4, "Sorties a week", "middle");
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>${tx(W - m.r - 4, Y(BAR) - 5, "85% bar", "end")}`;
+      const vis = P.filter((r) => on.has(r.family) || r.is_current);
+      if (frontier) {
+        const best = {};
+        vis.forEach((r) => { if (!best[r.weekly_sorties] || r.p > best[r.weekly_sorties].p) best[r.weekly_sorties] = r; });
+        g += `<polyline fill="none" stroke="${c.s3}" stroke-width="1.5" stroke-dasharray="4 3" points="${Object.values(best).sort((a, b) => a.weekly_sorties - b.weekly_sorties).map((r) => `${X(r.weekly_sorties)},${Y(r.p)}`).join(" ")}"/>`;
+      }
+      vis.forEach((r) => {
+        const isSel = r === sel, jit = ((r.i * 7) % 9 - 4) * (W < 520 ? 0.6 : 1);
+        const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family} · ${r.weekly_sorties} sorties a week<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today)`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
+        g += `<circle cx="${X(r.weekly_sorties) + jit}" cy="${Y(r.p)}" r="${r.is_current ? 7 : isSel ? 6 : 4.5}" fill="${r.is_current ? "none" : c.s1}" stroke="${r.is_current ? c.bar : isSel ? c.ink : "none"}" stroke-width="2.5" fill-opacity="${isSel ? 1 : 0.65}" data-i="${r.i}" tabindex="0" role="button" data-tip="${esc(tip)}"/>`;
+      });
+      svg.innerHTML = g;
+      detail();
+    });
+    const choose = (el) => { sel = P[Number(el.dataset.i)]; fig.redraw(); };
+    fig.addEventListener("click", (e) => { const el = e.target.closest("circle[data-i]"); if (el) choose(el); });
+    fig.addEventListener("keydown", (e) => { const el = e.target.closest("circle[data-i]"); if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(el); } });
+    const box = h("div", { class: "dd-pat" });
+    function week(r, color) {
+      const max = Math.max(...cur.totals, ...sel.totals, 1);
+      return h("div", { class: "dd-wk" }, r.totals.map((n, i) => h("div", { class: "dd-wk__d", tabindex: "0", "data-tip": `<b>${DAY[DN[i]] || DN[i]}</b>: ${n} sorties${r.detail ? ` (${r.detail.split("-")[i] || ""})` : ""}` },
+        h("div", { class: "dd-wk__t" }, h("div", { class: "dd-wk__b", style: `height:${n / max * 100}%;background:var(${color})` })), h("span", { class: "num", text: String(n) }), h("small", { text: DN[i] }))));
+    }
+    function detail() {
+      const diff = sel === cur ? "" : pts(sel.p - cur.p);
+      const size = sel.weekly_sorties === cur.weekly_sorties ? "Same sorties a week as today, shaped differently." : sel.weekly_sorties < cur.weekly_sorties ? `${cur.weekly_sorties - sel.weekly_sorties} fewer sorties a week than today.` : `${sel.weekly_sorties - cur.weekly_sorties} more sorties a week than today.`;
+      const patch = sel.patch ? sel.patch.schedule : sel.schedule_patch;
+      const load = sel !== cur && patch && window.tpsModel && window.tpsRunWith ? h("button", { type: "button", class: "primary small", onclick: async (e) => {
+        e.currentTarget.disabled = true; e.currentTarget.textContent = "Loading…";
+        try {
+          const jobs = await window.tpsModel.request("sweep_jobs", { config: JSON.stringify(p.record.config), variants: JSON.stringify([{ label: sel.label, kind: "pattern", patch: { schedule: patch } }]), seed: p.record.seed });
+          window.tpsRunWith(jobs.jobs[0].config, p.record.seed, p.record.iterations);
+        } catch (err) { e.currentTarget.textContent = `Could not load: ${err.message}`; }
+      }, text: "Run this pattern in the Planner" }) : null;
+      box.replaceChildren(
+        h("div", {}, h("div", { class: "rx-small rx-muted", text: `Today's plan · ${cur.family}` }), h("div", { class: "dd-pat__v num", text: pct(cur.p) }), week(cur, "--status-warning-text")),
+        h("div", {}, h("div", { class: "rx-small rx-muted", text: sel === cur ? "Click a dot to compare" : `${sel.family} · ${sel.weekly_sorties} sorties` }),
+          h("div", { class: "dd-pat__v num dd-pat__v--sel" }, pct(sel.p), h("span", { class: "rx-small", text: ` ${diff}` })), week(sel, "--series-1")),
+        sel === cur ? null : h("p", { class: "rx-small dd-pat__foot" }, `${sel.label}. ${size}${sel.fails_short ? ` Fails most: ${sel.fails_short}.` : ""} `, load));
+    }
+    paintChips();
+    const same = P.filter((r) => r.weekly_sorties === cur.weekly_sorties && !r.is_current).sort((a, b) => b.p - a.p)[0];
+    return { name: "Pattern explorer", q: "Is there a better shape for the week?",
+      note: `${same ? `<b>At ${cur.weekly_sorties} sorties a week, the best shape found is ${esc(same.label)} at ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan. ` : ""}Each dot is one week shape${est}. Filter by family, hover any dot, and click one to see its week beside today's. Rates are estimates until the full run in the Planner confirms them.`,
+      body: [chips, fig, box],
+      dl: downloads("tps_patterns", () => [["label", "family", "weekly_sorties", "success", "is_current", "totals"], ...P.map((r) => [r.label, r.family, r.weekly_sorties, r.p, r.is_current ? 1 : 0, r.totals.join("-")])], () => fig.svg) };
+  }
+
   function exportsTool(p) {
     const box = h("div", {},
       h("p", { class: "rx-small" }, "Every chart in these drawers has CSV and PNG buttons. CSV opens in Excel on any computer. ",
         p.id ? h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download everything behind this page (JSON)" }) : null),
       h("div", { class: "dd-warn" }, h("strong", { text: "⚠ Python: personal computers only. " }),
-        "Python is usually not allowed on government computers. The engine in the repository runs on a personal machine, with public or synthetic inputs only. Everything it gives is also in these drawers."));
-    return { name: "Downloads", q: "Take the numbers elsewhere.", note: "", body: [box], dl: null };
+        "Python is usually not allowed on government computers. The notebook ", h("a", { href: "https://github.com/Courtizy/tps/blob/main/notebooks/deep_dive.ipynb", text: "notebooks/deep_dive.ipynb" }), " runs these same tools on a personal machine, with public or synthetic inputs only. Everything it gives is also in these drawers."));
+    return { name: "Downloads and notebook", q: "Take the numbers elsewhere.", note: "", body: [box], dl: null };
   }
 
   /* ------------------------------------------------------------ the drawer */
   const SECTIONS = {
     answer: (p, sib) => [p.insights.deeper && spread(p), p.insights.season && year(p)],
     why: (p) => [anatomy(p), watch(p)],
-    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p)],
+    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p), patterns(p)],
     risk: (p) => [risk(p)],
     sure: (p, sib) => [compare(p, sib), exportsTool(p)],
   };

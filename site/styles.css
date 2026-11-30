@@ -1095,3 +1095,17 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 @media (max-width: 760px) { .dd-lab { grid-template-columns: minmax(0, 1fr); padding: 0.75rem; } }
 .dd-lab__big { text-align: left; }
 .dd-lab__ctl small { margin-top: -0.2rem; }
+/* pattern explorer */
+.dd-chips { flex-wrap: wrap; overflow: visible; }
+.dd-chips .dd-tab { min-height: 32px; font-size: 0.8rem; padding: 0.2rem 0.65rem; }
+.dd-fig circle[data-i] { cursor: pointer; }
+.dd-pat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; margin-top: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-inner, 10px); padding: 0.75rem 0.9rem; }
+.dd-pat__v { font-size: 1.35rem; font-weight: 600; }
+.dd-pat__v--sel { color: var(--series-1); }
+.dd-pat__foot { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.dd-wk { display: flex; gap: 6px; align-items: flex-end; height: 96px; margin-top: 6px; }
+.dd-wk__d { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 0.75rem; cursor: pointer; }
+.dd-wk__b { width: 100%; border-radius: 3px 3px 0 0; min-height: 2px; }
+.dd-wk__d small { color: var(--ink-secondary); }
+@media (max-width: 760px) { .dd-pat { grid-template-columns: minmax(0, 1fr); } }
+.dd-wk__t { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }

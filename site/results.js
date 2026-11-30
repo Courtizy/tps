@@ -641,7 +641,7 @@
           spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
       kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
       risk: riskOf(m), days, record,
-      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, paired: null },
+      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, search: extra.search && extra.search.results ? extra.search : null, paired: null },
       model_version: record.model_version, commit: record.build_commit,
     };
   }
