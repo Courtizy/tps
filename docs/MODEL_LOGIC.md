@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.15**
+**Turn Pattern Sustainability, model `tps` 0.16**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -432,6 +432,12 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Code:** `L2_metrics/metrics.py` → `summarize`.
 **Test:** `test_risk_metrics_count_weeks`.
 
+### L-6: Two changes together
+**Source:** Model choice: two changes that each help can compete for the same aircraft.
+**Rule:** When at least two changes help by a point or more (L-4 when six seeds ran, otherwise the gain on the run's own seed), the two with the largest gains are also tested together, on the same seed. The weekend tiers are alternatives, so only the best of them can be one of the two. On the 2-Go Unit with 1 spare a day, 2407 adds alone hold 89.8% of weeks but adds plus another spare hold 87.6%, because the extra spare ties up aircraft the adds would use.
+**Code:** `L3_levers/levers.py` → `combined_lever`.
+**Test:** `test_two_best_changes_combine`, `test_combined_lever_runs_on_a_real_plan`.
+
 ### P-1: Weekly targets to test
 **Source:** Unit convention: focus permutations on the tempos that matter.
 **Rule:** Test the requirement alone, a band of about five targets from 75% of the requirement up to the surge ceiling (or 1.5× the larger of the requirement and the current plan), or the planner's own list.
@@ -624,9 +630,43 @@ Other settings (commit, spare rate, goes, weekend hours, first-day rule) come fr
 **Rule:** `run_backtest` runs the whole backtest in Python exactly as the browser does: prepare the weeks (B-1, B-5), predict each with the engine (2,000 simulated weeks, seed 42 by default), and score them (B-3). The private front door (`app/run_private.py`) runs it on `private/history.csv`, or any file given with `--history`, against the first config, with `--times planned|flown` and `--lookback`. It prints the summary and writes `backtest.json` and `backtest_weeks.csv` (one row per week) to `private/data` and the private site. The private Method page then marks "Backtest against real past weeks" as **Done locally** and shows the results. `private/` is gitignored, and the public site never has a backtest file, so there it stays **Planned**.
 **Code:** `L4_evidence/backtest.py` → `run_backtest`, `report_csv`.
 **Test:** `test_private_backtest_runs_in_python_and_writes_its_report`.
+## 12. Risk assessment
+
+The decision brief and the Analyst tools assess the plan and each change in the Air Force risk management format (DAFI 90-802, Jan 2026; DAFPAM 90-803, Mar 2022): identify the hazards, assess them, then compare the risk before and after a control. Risk is information only. Changes are still ranked by gain (L-4).
+
+### D-1: Hazards from a run
+**Source:** DAFPAM 90-803 ¶2.7 (Step 1, identify the hazards); model choice for which hazards.
+**Rule:** Each way a week can fail (M-1) is a hazard, and its probability is the share of simulated weeks it happened in: a planned sortie is not flown; fewer than the required sorties fly; fewer than the recovery target are ready next Monday; a day starts short of aircraft for its lines and spares; and, when they occur, a day planned above commit and a repair backlog over the limit. Each has a suggested severity (Critical for missing the weekly requirement, Moderate for the rest). Severity is the unit's call, so the suggestion can be replaced.
+**Code:** `L3_levers/risk.py` → `hazards`, `DEFAULT_SEVERITY`.
+**Test:** `test_hazards_read_the_run_as_shares_of_weeks`.
+
+### D-2: Probability per week
+**Source:** DAFPAM 90-803 ¶4.5.2.1 probability levels. Applying them to one week is this model's choice.
+**Rule:** A hazard's share of weeks is placed in a category: above 10% **A Frequent**, above 1% **B Likely**, above 0.1% **C Occasional**, above 0.0001% **D Seldom**, otherwise **E Unlikely**. A share exactly on a boundary takes the lower category.
+**Code:** `L3_levers/risk.py` → `probability_category`.
+**Test:** `test_probability_bands_follow_dafpam_percentages`.
+
+### D-3: The risk matrix
+**Source:** The standard joint risk assessment matrix, of the form shown in DAFPAM 90-803 Figure 4.2 and DAFI 90-802. Check the cells against the MAJCOM or wing supplement in use.
+**Rule:** Severity (I Catastrophic, II Critical, III Moderate, IV Negligible) and probability (A to E) give a risk level of Extremely high, High, Medium, or Low. Rows read I: EH EH H H M; II: EH H H M L; III: H M M L L; IV: M L L L L. A unit's own severity replaces the suggestion.
+**Code:** `L3_levers/risk.py` → `MATRIX`, `risk_level`, `assess`.
+**Test:** `test_matrix_is_the_standard_grid`, `test_unit_severity_overrides_the_suggestion`.
+
+### D-4: Initial and residual risk
+**Source:** DAFPAM 90-803 ¶5.1.5 and ¶5.5.2 (residual risk after controls, compared with the risk before them).
+**Rule:** The plan as written gives the **initial** risk of each hazard. The recommended change is the one with the largest gain among those that clearly help (L-4 when six seeds ran, otherwise a gain of at least 1 point). Its run gives the **residual** risk. Every change also gets its own overall level, the highest level among its hazards, so a change can be compared on risk as well as gain. With no helping change there is no residual column.
+**Code:** `L3_levers/risk.py` → `assess`.
+**Test:** `test_residual_risk_uses_the_best_helping_change`.
+
+### D-5: Exposure over a year
+**Source:** DAFPAM 90-803 ¶4.2 (exposure as a component of risk); model choice for the year.
+**Rule:** The chance a weekly hazard happens at least once in 52 weeks is $1 - (1 - p)^{52}$, treating weeks as independent. It says how often the commander should expect to see a rare failure, not how likely any one week is.
+**Code:** `L3_levers/risk.py` → `exposure`.
+**Test:** `test_exposure_over_a_year`.
+
 ---
 
-## 12. Not modeled yet
+## 13. Not modeled yet
 
 - **Multi-week tempo:** each run is one week starting fresh. Fatigue, phase clocks, and hangar queens need multi-week mode.
 - **Off-station flying:** handled outside TPS by changing the aircraft available.
@@ -634,7 +674,7 @@ Other settings (commit, spare rate, goes, weekend hours, first-day rule) come fr
 - **Scheduled maintenance by day:** phase and inspection pulls are folded into the starting MC rate.
 - **Supply and cannibalization:** assumed to be inside the fix rates.
 
-## 13. DAFI 21-101 paragraphs referenced
+## 14. DAFI 21-101 paragraphs referenced
 
 Only paragraphs checked against the public text of DAFI 21-101 (with Change 1) are cited:
 

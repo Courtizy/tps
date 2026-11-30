@@ -1,0 +1,110 @@
+"""Risk assessment: hazards, probability bands, the matrix, initial vs residual, exposure."""
+import pytest
+
+from helpers import example
+from tps.L3_levers.levers import build_levers, combined_lever
+from tps.L3_levers.risk import (MATRIX, assess, exposure, hazards, probability_category, risk_level)
+from tps.L4_evidence.runs import run_plan
+
+
+def metrics(p, lost=0.0, under=0.0, monday=0.0, short=0.0, required=24, target=6):
+    return {"probability_success": p, "plan": {"required_sorties": required, "planned_sorties": 26},
+            "recovery": {"target": target, "share_short": monday},
+            "components": {"every_day_flown": 1 - lost, "meets_required_sorties": 1 - under,
+                           "aircraft_ready_every_day": 1 - short, "plan_within_commit": 1.0, "backlog_within_limit": 1.0}}
+
+
+def test_hazards_read_the_run_as_shares_of_weeks():
+    # [D-1] every hazard is a share of the run's simulated weeks
+    record = run_plan(example(), 400, 7, example_weeks=0)
+    m = record["metrics"]
+    rows = {h["id"]: h for h in hazards(m)}
+    assert rows["sortie_lost"]["share"] == pytest.approx(1 - m["components"]["every_day_flown"])
+    assert rows["under_required"]["share"] == pytest.approx(1 - m["components"]["meets_required_sorties"])
+    assert rows["short_next_monday"]["share"] == pytest.approx(m["recovery"]["share_short"])
+    assert all(0 <= h["share"] <= 1 for h in rows.values())
+    assert str(m["plan"]["required_sorties"]) in rows["under_required"]["label"]
+
+
+def test_probability_bands_follow_dafpam_percentages():
+    # [D-2] above 10% A, above 1% B, above 0.1% C, above 0.0001% D, else E
+    assert [probability_category(x) for x in (0.5, 0.11, 0.10, 0.05, 0.01, 0.005, 0.001, 0.0005, 0.0)] == \
+        ["A", "A", "B", "B", "C", "C", "D", "D", "E"]
+
+
+def test_matrix_is_the_standard_grid():
+    # [D-3] severity rows I-IV, probability columns A-E
+    assert risk_level("I", "A") == "EH" and risk_level("IV", "E") == "L"
+    assert risk_level("III", "A") == "H" and risk_level("III", "B") == "M" and risk_level("II", "C") == "H"
+    order = ["L", "M", "H", "EH"]
+    for row in MATRIX.values():   # risk never rises as probability falls
+        assert all(order.index(a) >= order.index(b) for a, b in zip(row, row[1:]))
+    for col in range(5):          # nor as severity falls
+        levels = [order.index(MATRIX[r][col]) for r in ("I", "II", "III", "IV")]
+        assert levels == sorted(levels, reverse=True)
+
+
+def test_residual_risk_uses_the_best_helping_change():
+    # [D-4] the change with the largest gain among those that clearly help sets the residual risk
+    base = metrics(0.80, lost=0.12, under=0.002, monday=0.097, short=0.012)
+    changes = [
+        {"label": "Spare", "metrics": metrics(0.846, lost=0.046, under=0.0013, monday=0.098, short=0.058), "group": "helps"},
+        {"label": "Adds", "metrics": metrics(0.898, lost=0.006, under=0.0006, monday=0.099, short=0.013), "group": "helps"},
+        {"label": "Weekend", "metrics": metrics(0.80, lost=0.12, under=0.002, monday=0.097, short=0.012), "group": "little"},
+    ]
+    out = assess(base, changes)
+    assert out["recommended"] == "Adds"
+    assert out["initial_overall"] == "H" and out["residual_overall"] == "M"
+    row = {h["id"]: h for h in out["hazards"]}
+    assert row["sortie_lost"]["initial"]["level"] == "H" and row["sortie_lost"]["residual"]["level"] == "M"
+    assert row["under_required"]["initial"]["category"] == "C" and row["under_required"]["residual"]["category"] == "D"
+    by = {c["label"]: c for c in out["changes"]}
+    assert by["Spare"]["overall"] == "H" and not by["Weekend"]["helps"]
+    # without paired verdicts, a gain of at least one point counts as helping
+    plain = assess(base, [{k: v for k, v in c.items() if k != "group"} for c in changes])
+    assert plain["recommended"] == "Adds"
+    assert assess(base, changes[2:])["recommended"] is None
+
+
+def test_unit_severity_overrides_the_suggestion():
+    # [D-3] severity is the unit's call
+    base = metrics(0.9, monday=0.05)
+    row = {h["id"]: h for h in assess(base, [], severity={"short_next_monday": "I"})["hazards"]}
+    assert row["short_next_monday"]["severity"] == "I" and row["short_next_monday"]["initial"]["level"] == "EH"
+
+
+def test_exposure_over_a_year():
+    # [D-5] at least once in 52 independent weeks
+    assert exposure(0.0) == 0.0
+    assert exposure(0.002) == pytest.approx(1 - 0.998 ** 52)
+    assert exposure(1.0) == 1.0
+
+
+def test_two_best_changes_combine():
+    # [L-6] the two changes that help most, together; weekend tiers count as one family
+    levers = [
+        {"label": "As planned", "kind": "baseline", "patch": {}},
+        {"label": "Allow 2407 adds", "kind": "lever", "patch": {"options": {"allow_2407_adds": True}}, "cost": "a"},
+        {"label": "One more spare every day", "kind": "lever", "patch": {"schedule": {"Mon": {"spares": 2}}}, "cost": "b"},
+        {"label": "Weekend recovery, 8 h", "kind": "lever", "patch": {"options": {"weekend_coverage_hours": {"Sat": 8, "Sun": 8}}}},
+        {"label": "Weekend recovery, 24 h", "kind": "lever", "patch": {"options": {"weekend_coverage_hours": {"Sat": 24, "Sun": 24}}}},
+    ]
+    combo = combined_lever(levers, {"Allow 2407 adds": 9.6, "One more spare every day": 4.3,
+                                    "Weekend recovery, 8 h": 3.0, "Weekend recovery, 24 h": 3.5})
+    assert combo["parts"] == ["Allow 2407 adds", "One more spare every day"]
+    assert combo["patch"] == {"options": {"allow_2407_adds": True}, "schedule": {"Mon": {"spares": 2}}}
+    weekend = combined_lever(levers, {"Weekend recovery, 8 h": 3.0, "Weekend recovery, 24 h": 3.5, "Allow 2407 adds": 2.0})
+    assert weekend["parts"] == ["Weekend recovery, 24 h", "Allow 2407 adds"]
+    assert combined_lever(levers, {"Allow 2407 adds": 9.6, "One more spare every day": 0.4}) is None
+
+
+def test_combined_lever_runs_on_a_real_plan():
+    # [L-6] the merged patch is a valid config
+    config = example()
+    record = run_plan(config, 200, 3, example_weeks=0)
+    levers = build_levers(config, record["metrics"])
+    gains = {lv["label"]: 2.0 + i for i, lv in enumerate(levers) if lv["kind"] == "lever"}
+    combo = combined_lever(levers, gains)
+    assert combo is not None
+    from tps.L3_levers.sweep import apply_patch
+    run_plan(apply_patch(config, combo["patch"]), 50, 3, example_weeks=0)

@@ -570,7 +570,7 @@ const CAUSES = [
   ["lost_first_go_short", "Day started short of aircraft"],
 ];
 const TARGETS = [[0.70, "70% (Yellow)"], [0.85, "85% (Green)"], [0.95, "95%"]];
-const insight = { key: null, fixes: null, search: null, margins: null, replicates: null, target: 0.85 };
+const insight = { key: null, fixes: null, risk: null, search: null, margins: null, replicates: null, target: 0.85 };
 
 function sortieRange(m) {
   const d = m.distributions.sorties_flown;
@@ -796,6 +796,16 @@ async function testFixes(record) {
     const results = await runVariants(record, variants, record.iterations, (done, total) => {
       box.firstChild.textContent = `Tested ${done} of ${total}…`;
     });
+    // [L-6] the two best changes together, then initial and residual risk [D-4]
+    const changes = (list) => JSON.stringify(list.filter((f) => f.kind !== "baseline").map((f) => ({ label: f.label, metrics: f.record.metrics, cost: f.cost })));
+    const combo = await main.request("combine", { levers: JSON.stringify(variants), base: JSON.stringify(record.metrics), changes: changes(results) });
+    if (combo) {
+      box.firstChild.textContent = "Testing the two best changes together…";
+      const job = (await main.request("sweep_jobs", { config: JSON.stringify(record.config), variants: JSON.stringify([combo]), seed: record.seed })).jobs[0];
+      const result = await main.request("run", { config: JSON.stringify(job.config), iterations: record.iterations, seed: record.seed });
+      if (!result.errors) results.push({ ...combo, record: result });
+    }
+    insight.risk = await main.request("risk", { base: JSON.stringify(record.metrics), changes: changes(results) });
     insight.fixes = results;
     renderFixes(record);
     renderSummary(record);
@@ -1188,7 +1198,7 @@ function renderBrief(record) {
     el("div", { class: "summary-head" },
       el("div", {}, el("h2", { class: "summary-title", text: record.name || "Untitled plan" }),
         el("p", { class: "note", text: `${whole(m.iterations)} simulated weeks, run ${new Date(record.created_at).toLocaleString()}` })),
-      el("button", { type: "button", class: "secondary no-print", text: "Print one-page summary", onclick: () => window.print() })),
+      el("button", { type: "button", class: "secondary no-print", text: "Print decision brief", onclick: () => printDecisionBrief(record) })),
     el("div", { class: "headline" },
       el("span", { class: "big-number", text: pctText(m.probability_success) }),
       el("span", { class: `band band-${m.risk_band}`, text: m.risk_band }),
@@ -1578,6 +1588,14 @@ function renderBacktest() {
 }
 
 /* ------------------------------------------------------------ leadership summary */
+// The one-page decision brief (results.js), from this run and whatever changes it has tested.
+function printDecisionBrief(record) {
+  if (!window.TPSResults) { window.print(); return; }
+  const tested = insight.key === record.metrics_fingerprint + record.seed;
+  const p = window.TPSResults.fromRecord(record, tested ? { fixes: insight.fixes, margins: insight.margins, risk: insight.risk } : {});
+  window.TPSResults.printBrief(p);
+}
+
 function renderSummary(record) {
   renderBrief(record);
   const m = record.metrics;
@@ -1601,7 +1619,7 @@ function renderSummary(record) {
         el("h2", { class: "summary-title", text: record.name || "Untitled plan" }),
         el("p", { class: "note", text: `${whole(m.iterations)} simulated weeks, run ${new Date(record.created_at).toLocaleString()}` }),
       ),
-      el("button", { type: "button", class: "secondary no-print", text: "Print one-page summary", onclick: () => window.print() }),
+      el("button", { type: "button", class: "secondary no-print", text: "Print decision brief", onclick: () => printDecisionBrief(record) }),
     ),
     el("div", { class: "headline" },
       el("span", { class: "big-number", text: pctText(m.probability_success) }),
@@ -1755,9 +1773,9 @@ function renderResult(record) {
   const days = flying.filter((d) => m.daily[d]);
   const failures = Object.entries(m.failures.failure_mode_counts).filter(([mode]) => mode !== "Full Schedule Not Flown");
   const key = record.metrics_fingerprint + record.seed;
-  if (insight.key !== key) { insight.key = key; insight.fixes = null; insight.search = null; insight.margins = null; insight.replicates = null; insight.season = null; }
+  if (insight.key !== key) { insight.key = key; insight.fixes = null; insight.risk = null; insight.search = null; insight.margins = null; insight.replicates = null; insight.season = null; }
   if (staticInsights) {
-    insight.fixes = staticInsights.fixes; insight.margins = staticInsights.margins; insight.season = staticInsights.season;
+    insight.fixes = staticInsights.fixes; insight.risk = staticInsights.risk || null; insight.margins = staticInsights.margins; insight.season = staticInsights.season;
     insight.search = staticInsights.search ? { ...staticInsights.search, gen: { candidates: [] } } : null;
   }
 

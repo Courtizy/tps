@@ -124,7 +124,8 @@
     if (!box || !full || typeof liveRecord === "undefined" || !liveRecord) return;
     const fixes = insight && insight.key === liveRecord.metrics_fingerprint + liveRecord.seed ? insight.fixes : null;
     const margins = fixes ? insight.margins : null;
-    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins });
+    const risk = fixes ? insight.risk : null;
+    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk });
     window.TPSResults.renderLive(box, p, async () => {
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);

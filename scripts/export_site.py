@@ -91,7 +91,8 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     """Everything the shared results views show, precomputed by the engine so the public page only displays it."""
     from tps.L0_inputs.seasonality import has_seasonality, season_view
     from tps.L1_engine.replay import replay
-    from tps.L3_levers.levers import build_levers
+    from tps.L3_levers.levers import build_levers, combined_lever
+    from tps.L3_levers.risk import assess
     from tps.L3_levers.sensitivity import INPUTS, break_even, describe
     from tps.L3_levers.sweep import apply_patch
     slim = lambda r: {"metrics": r["metrics"], "seed": r["seed"]}  # noqa: E731
@@ -121,7 +122,29 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         paired = paired_fixes(config, levers, paired_runs, known)
         for fix in fixes:
             fix["paired"] = paired["fixes"].get(fix["label"])
-    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired,
+    # [L-6] the two changes that help most, made together
+    levers_all = build_levers(config, record["metrics"])
+    base_p = record["metrics"]["probability_success"]
+    gains = {f["label"]: (f["paired"]["mean"] if f.get("paired") else 100 * (f["record"]["metrics"]["probability_success"] - base_p))
+             for f in fixes if f["kind"] != "baseline"}
+    combo = combined_lever(levers_all, gains)
+    if combo:
+        result = run_plan(apply_patch(config, combo["patch"]), runs, seed, example_weeks=0)
+        entry = {**{k: v for k, v in combo.items() if k != "patch"}, "record": slim(result), "risk": risk_of(result["metrics"])}
+        if paired:
+            from tps.L3_levers.paired import SEEDS
+            known = {(None, s): b / 100 for s, b in zip(SEEDS, paired["baseline"])}   # the plan already ran on each seed
+            if paired_runs == runs:
+                known[(combo["label"], seed)] = result["metrics"]["probability_success"]
+            extra = paired_fixes(config, [combo], paired_runs, known)
+            paired["fixes"].update(extra["fixes"])
+            entry["paired"] = extra["fixes"].get(combo["label"])
+        fixes.append(entry)
+    # [D-4] initial and residual risk; changes are still ranked by gain
+    risk = assess(record["metrics"], [{"label": f["label"], "metrics": f["record"]["metrics"], "cost": f.get("cost", ""),
+                                       "group": (f.get("paired") or {}).get("group")}
+                                      for f in fixes if f["kind"] != "baseline"])
+    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk,
            "season": season_view(config, min(1000, runs), seed) if has_seasonality(config) else None, "search": None}
     if with_search:
         from tps.L3_levers.patterns import analyze, generate

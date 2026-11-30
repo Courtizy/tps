@@ -223,3 +223,37 @@ def _moves(scenario, metrics, weakest: str, commit: int, how_many: int = 2) -> l
         if len(moves) >= how_many:
             break
     return moves
+
+
+# [L-6]
+def combined_lever(levers: list[dict[str, Any]], gains: dict[str, float], min_gain: float = 1.0) -> dict[str, Any] | None:
+    """The two changes that help most, made together, or None when fewer than two help.
+
+    gains: each lever's gain in points (label -> gain). Weekend tiers are alternatives to each
+    other, so only the best of them can be one of the two. Patches merge; on a shared key the
+    better change wins.
+    """
+    def family(lever: dict[str, Any]) -> str:
+        return "weekend" if lever["label"].startswith("Weekend recovery") else lever["label"]
+
+    best: dict[str, dict[str, Any]] = {}
+    for lever in levers:
+        if lever.get("kind") != "lever" or gains.get(lever["label"], 0.0) < min_gain:
+            continue
+        fam = family(lever)
+        if fam not in best or gains[lever["label"]] > gains[best[fam]["label"]]:
+            best[fam] = lever
+    top = sorted(best.values(), key=lambda lv: -gains[lv["label"]])[:2]
+    if len(top) < 2:
+        return None
+    second, first = top[1], top[0]
+    from tps.L3_levers.sweep import apply_patch
+    patch = apply_patch(second["patch"], first["patch"])
+    return {
+        "label": f"{first['label']} + {second['label']}",
+        "group": "combined",
+        "patch": patch,
+        "kind": "combined",
+        "parts": [first["label"], second["label"]],
+        "cost": f"{first.get('cost', '')}; {second.get('cost', '')}",
+    }
