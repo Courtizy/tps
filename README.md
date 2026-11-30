@@ -2,10 +2,10 @@
 
 *How often can the fleet fly the weekly schedule?* Part of **[Decision Models](https://courtizy.github.io/)** by Jason C. Courtoy.
 
-[![Test and publish](https://github.com/Courtizy/TPS-Monte-Carlo-Simulation/actions/workflows/pages.yml/badge.svg)](https://github.com/Courtizy/TPS-Monte-Carlo-Simulation/actions/workflows/pages.yml)
+[![Test and publish](https://github.com/Courtizy/tps/actions/workflows/pages.yml/badge.svg)](https://github.com/Courtizy/tps/actions/workflows/pages.yml)
 ![Status: Live](https://img.shields.io/badge/status-live-2160B0)
 
-**[Open the model](https://courtizy.github.io/TPS-Monte-Carlo-Simulation/)** · [How the model works](docs/MODEL_LOGIC.md) · [Changelog](CHANGELOG.md)
+**[Open the model](https://courtizy.github.io/tps/)** · [How the model works](docs/MODEL_LOGIC.md) · [Changelog](CHANGELOG.md)
 
 A flying schedule that works on average can still fail most weeks. Turn Pattern Sustainability plays one unit's weekly flying schedule out thousands of times, with aircraft breaking, aborting and getting fixed at the unit's own rates. It reports how often the plan holds, which day runs tight, why sorties are lost, and which change would fix it. Everything runs in the browser, so no plan or result is sent to a server.
 
