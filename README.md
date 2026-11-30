@@ -9,25 +9,25 @@
 
 A flying schedule that works on average can still fail most weeks. Turn Pattern Sustainability plays one unit's weekly flying schedule out thousands of times, with aircraft breaking, aborting and getting fixed at the unit's own rates. It reports how often the plan holds, which day runs tight, why sorties are lost, and which change would fix it. Everything runs in the browser, so no plan or result is sent to a server.
 
-![Overview: the headline insight, the share of simulated weeks that meet every requirement, and how the model works in three steps](docs/images/overview.png)
+![Results: the share of simulated weeks that meet every requirement, the ways a week fails, and the 100-week grid](site/img/results.webp)
 
 ## At a glance
 
 | | |
 |---|---|
 | **Answer it gives** | The share of simulated weeks that meet every requirement, the day most likely to fall short, the cause of each lost sortie, and fixes ranked by effect with their trade-offs |
-| **Method** | Monte Carlo at the level of each launch: breaks, ground aborts and fix times are drawn for every sortie, 2,000 seeded weeks per scenario |
+| **Method** | Monte Carlo at the level of each launch: breaks, ground aborts and fix times are drawn for every sortie, 10,000 seeded weeks per published example, and each suggested change tested on six paired seeds |
 | **Data** | Synthetic units only on the public site (2-go, 3-go and 4-go examples). Real inputs stay on the user's own machine |
 | **Engine** | Python, standard library only, seeded and reproducible. The same engine runs in the browser through Pyodide |
-| **Tests** | 140 tests, including golden outputs with fixed seeds, a check that every rule in the model logic document is tagged in the code and covered by a test, and a proof that the fast engine matches a readable reference exactly |
-| **Site** | Overview, Results and Method pages on GitHub Pages, plus a planner (**Run ▸**) that runs the engine live, with guided tours |
+| **Tests** | Over 150 tests, including golden outputs with fixed seeds, a check that every rule in the model logic document is tagged in the code and covered by a test, and a proof that the fast engine matches a readable reference exactly |
+| **Site** | Overview, Results and Method pages on GitHub Pages, plus a four-step Planner that runs the engine live in the browser, with guided tours and a phone layout |
 
 <table>
 <tr>
-<td><img src="docs/images/leadership-summary.png" alt="Leadership summary for a synthetic 2-go unit: 94% of simulated weeks hold, the riskiest day, what the plan costs, and ranked decisions"></td>
+<td><img src="site/img/change.webp" alt="What to change: each change tested on six seeds against the plan, with where it lands against the 85% bar and what it costs"></td>
 </tr>
 <tr>
-<td><sub>Leadership view: can we do it, what the plan costs, and which maintenance or scheduling lever buys the most.</sub></td>
+<td><sub>What to change: each fix runs on the same six seeds as the plan, grouped by whether it clearly helps, and listed with its trade-off.</sub></td>
 </tr>
 </table>
 
@@ -47,8 +47,8 @@ Personal project · public or synthetic data only · not endorsed by DoD or the 
 | --- | --- | --- |
 | `src/tps/` | both | The engine, standard library only, seeded. Layers: `L0_inputs/` (config, rules, tempo, presets), `L1_engine/` (simulation, replay), `L2_metrics/`, `L3_levers/` (fixes, pattern search, margins, sweeps), `L4_evidence/` (run records, backtesting). |
 | `configs/public/` | public | Synthetic unit configs and the history template. |
-| `scripts/export_site.py` | public | Runs the engine on every public preset, writes `site/data/*.json`, copies `brand/` into `site/brand/`, bundles the engine for Run ▸. |
-| `site/` | public | Overview · Results · Method (display the JSON only) and the planner behind **Run ▸**. |
+| `scripts/export_site.py` | public | Runs the engine on every public preset, writes `site/data/*.json`, copies `brand/` into `site/brand/`, bundles the engine for the Planner. |
+| `site/` | public | Overview · Results · Method (display the JSON only) and the Planner. |
 | `.github/workflows/pages.yml` | public | test → export → publish, on every push to `main`. |
 | `app/run_private.py` | private | The same engine and pages on your own inputs, on your own machine. |
 | `private/` | private | Gitignored except its README and example. Personal-time data only. **Work data goes through official channels, never a repo.** |
@@ -64,13 +64,13 @@ python -m http.server -d site 8000          # view at http://localhost:8000
 python app/run_private.py --config private/inputs.json   # also backtests private/history.csv if present
 ```
 
-**One results page, two data sources.** The public Results tab and the planner show the same Leadership, Planner and Analyst views (Leadership first). Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; Run ▸ and the private door compute the same views live.
+**One results page, two data sources.** The Results tab and the Planner's full result read the same way: the answer, why weeks fail, what to change, and how sure. Analyst tools (all the numbers, watch a week, pattern search, SUTE, seasons) sit one click down. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
 
 **Seasonality.** A config's optional `seasonality` block sets each month's rates, fix speed, holiday weeks and surges; the season strip shows how often the same weekly pattern holds in each month. In the planner, load your history in the backtest and use **Use these monthly rates as the season profile**. The public profile is synthetic. Rule R-7 in `docs/MODEL_LOGIC.md`.
 
-The tour strip under the tabs offers two guided tours that show cause and effect with the engine's real numbers: the results tour switches units, scenarios and recovery models; the planner tour runs the plan, then allows 2407 adds, raises the break rate and tests fixes, and puts the plan back afterward. ← → move, Esc closes.
+Two guided tours show the engine's real numbers: the Results tour walks the four sections and switches examples; the Planner tour runs the plan, adds a spare a day, shows the out-of-date state and opens the full result, then puts the plan back. ← → move, Esc closes.
 
-**Run ▸** runs the full planner (fixes, turn-pattern search, watch a week, backtesting) in the visitor's browser. Nothing is sent to a server, but it's a personal public site: use public or synthetic values only. Saving runs in the browser is opt-in, and one button clears everything the site stores.
+The **Planner** runs the full engine (fixes, turn-pattern search, watch a week, backtesting) in the visitor's browser. Nothing is sent to a server, but it's a personal public site: use public or synthetic values only. Saving runs in the browser is opt-in, and one button clears everything the site stores.
 
 ## Describing your unit
 
@@ -101,9 +101,9 @@ Deployed tempo takes three inputs: deployed aircraft (PAA), O&M days, and sortie
 
 The **Check the model against past weeks** section loads a history file (one row per flying day; see `configs/public/history_template.csv` or use **Download the template**). Each week is predicted from its planned schedule and the rates of the weeks before it, then compared with what happened: calibration by prediction band, a Brier accuracy score against always guessing the overall rate, sorties coverage, and day-level agreement. **Try with synthetic history** shows the whole flow on 60 weeks the model generates itself. Optional `planned_first_launch`, `planned_last_land`, `flown_first_launch` and `flown_last_land` columns time each week by its own fly windows; choose planned (tests the plan) or flown (tests the model) when you run it. The file is read in the browser and never uploaded. To backtest real history without it leaving your machine, save it as `private/history.csv` and run `app/run_private.py` (add `--times flown` for flown times); the private Method page then shows the backtest as Done locally. Rules B-1 to B-6 in `docs/MODEL_LOGIC.md`.
 
-## Three views of the same run
+## Analyst tools: three views of the same run
 
-A toggle at the top of the results switches depth without changing the run:
+The Results page and the Planner lead with four sections (the answer, why weeks fail, what to change, how sure). Under **Analyst tools**, a toggle switches depth without changing the run. These tools are next in line for a redesign, one at a time:
 
 | View | Shows |
 | --- | --- |

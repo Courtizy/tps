@@ -267,6 +267,7 @@ def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, in
     changelog = ROOT / "CHANGELOG.md"
     entries = parse_changelog(changelog.read_text(encoding="utf-8")) if changelog.exists() else []
     (data / "changelog.json").write_text(json.dumps(entries, indent=1) + "\n")
+    (data / "backtest.json").write_text("null\n")   # the public site has no backtest [B-6]; the private door overwrites this
 
     if include_engine:   # what Run ▸ needs: the engine for Pyodide and the public configs
         bundle_stamp = f'"""Build stamp written by scripts/export_site.py."""\nCOMMIT = {commit!r}\nBUILT_AT = {built_at!r}\n'

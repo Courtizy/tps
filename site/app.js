@@ -67,7 +67,7 @@ class PythonWorker {
   // The worker (and Pyodide with it) starts on the first request, so pages that never run the model never download it.
   get worker() {
     if (this._worker) return this._worker;
-    this._worker = new Worker("worker.js");
+    this._worker = new Worker("worker.js?v=test");
     this._worker.onmessage = (event) => {
       const { id, ok, result, error } = event.data;
       const job = this.pending.get(id);
@@ -1384,7 +1384,7 @@ function renderReplicates(record) {
    week is the same week, so there is no range to give. */
 function ciText(m) {
   if (m.deterministic) return "Every simulated week is the same week in this mode (events evenly spread, fix times matched exactly), so there's no simulation range.";
-  return `Simulation precision: the true rate for these inputs is between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
+  return `Simulation precision: with these inputs exactly, the share is very likely between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
 }
 
 function analystEvidence(record) {

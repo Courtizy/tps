@@ -35,6 +35,7 @@
     let m;
     if ((m = L.match(/^One more spare on (\w+)$/))) return { name: `+1 spare on ${DAY[m[1]] || m[1]}`, sub: "" };
     if (L === "One more spare every day") return { name: "+1 spare each day", sub: "One more spare on every flying day" };
+    if (L === "One more spare where commit allows") return { name: "+1 spare where commit allows", sub: "Days already at commit are left as they are" };
     if ((m = L.match(/^One fewer sortie on (\w+)'s last go$/))) {
       const plan = (cfg.schedule || {})[m[1]] || {};
       const goes = ["first_go", "second_go", "third_go", "fourth_go"].map((k) => plan[k] || 0);
@@ -135,7 +136,10 @@
       ["A day falls short of its schedule", 1 - c.every_day_flown, true],
       [`Fewer than ${required} sorties flown in the week`, 1 - c.meets_required_sorties, false],
       ["Too few jets ready next Monday", m.recovery.share_short, false],
-    ];
+      ["Too few jets ready for a day's lines and spares", 1 - (c.aircraft_ready_every_day ?? 1), false],
+      ["A day planned above commit", 1 - (c.plan_within_commit ?? 1), false],
+      ["Repair backlog over the limit", 1 - (c.backlog_within_limit ?? 1), false],
+    ].filter((w, i) => i < 3 || w[1] >= 0.005);
     const worst = Math.max(...ways.map((w) => w[1]));
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-answer" },
       h("div", { class: "rx-sec__top" },
@@ -149,14 +153,15 @@
           h("div", { class: "rx-headline" },
             h("span", { class: "rx-headline__num num", text: pct(share, 1) }),
             h("span", { class: "rx-headline__text" }, "of simulated weeks", h("br"), "meet every requirement")),
-          h("p", { class: "rx-muted", text: `The true rate is very likely between ${(k.ci95[0] * 100).toFixed(1)} and ${(k.ci95[1] * 100).toFixed(1)} · about ${plural(failPerYear, "week")} a year fail` }),
+          h("p", { class: "rx-muted", text: `With these inputs, very likely ${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}% · about ${plural(failPerYear, "week")} a year fail` }),
           h("span", { class: `pill rx-bar-pill ${below ? "is-below" : "is-above"}`, text: below ? "▲ Below the 85% bar" : "✓ Meets the 85% bar" })),
         weekGrid(share)),
       h("div", { class: "rx-rows" },
         h("h2", { class: "rx-sub" }, "Ways a week fails ", h("span", { class: "rx-muted", text: `(of the ${100 - Math.round(share * 100)} in 100)` })),
         ways.map(([label, v, isDay]) => h("div", { class: `rx-row${v === worst && v > 0.05 ? " is-top" : ""}` },
           h("span", {}, v === worst && v > 0.05 ? h("span", { class: "rx-warn", text: "▲ " }) : null, label),
-          h("span", { class: "num", text: inHundred(v) })))),
+          h("span", { class: "num", text: inHundred(v) }))),
+        h("p", { class: "rx-small rx-muted", text: "One week can fail in more than one way, so these can add up to more than the total." })),
       h("p", { class: "rx-plain" },
         `${pct(m.goes.sortie_generation_effectiveness)} of planned sorties fly. The unit flies its ${required} required sorties in ${Math.round(c.meets_required_sorties * 100)} weeks of 100, but flies every planned sortie in only ${Math.round(c.every_day_flown * 100)}.`));
   }

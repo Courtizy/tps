@@ -90,3 +90,21 @@ def test_risk_metrics_count_weeks():
     assert 0.0 <= r["share_weeks_with_spare_flown"] <= 1.0
     flex = run_plan(apply_patch(config, {"options": {"allow_2407_adds": True}}), 400, 5)["metrics"]["reported"]
     assert (flex["share_weeks_with_2407_adds"] > 0) == (flex["mean_2407_adds_per_week"] > 0)
+
+
+# [L-1]
+def test_spare_changes_never_push_a_day_above_commit():
+    from tps.L0_inputs.presets import scenario_config
+    from tps.L0_inputs.rules import aircraft_required, commit_aircraft
+    import json
+    base = json.loads((Path(__file__).resolve().parents[2] / "configs" / "public" / "two_go_unit.json").read_text())
+    config = scenario_config(base, "baseline", "spares_10")   # Monday already uses all 6 committed aircraft
+    levers = build_levers(config, run_plan(config, 500, 3)["metrics"])
+    spare_levers = [lv for lv in levers if lv["label"].startswith("One more spare")]
+    assert spare_levers and "One more spare every day" not in [lv["label"] for lv in spare_levers]
+    for lever in spare_levers:
+        scenario = load_scenario(apply_patch(config, lever["patch"]))
+        commit = commit_aircraft(scenario.inventory.pai, scenario.rules)
+        assert all(aircraft_required(scenario.schedule[d], scenario.rules) <= commit for d in scenario.rules.flying_days), lever["label"]
+    allows = next(lv for lv in spare_levers if lv["label"] == "One more spare where commit allows")
+    assert "Mon" in allows["cost"] and "Mon" not in allows["patch"]["schedule"]

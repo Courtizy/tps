@@ -404,7 +404,7 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 
 ### L-1: Testing fixes
 **Source:** Model choice. DAFI 21-101 ¶1.3.3 calls for helping units assess shortfalls and build action plans.
-**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and weekend recovery at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours. Each change runs on **the same seed** as the original, so differences come from the change, not luck. Each lists its trade-off, including when a change raises next Monday's recovery target.
+**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and weekend recovery at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours. A spare is only added on a day that stays within commit, because a day above commit fails every week (M-1); when some days are already at commit, the every-day change becomes "one more spare where commit allows" and names the days it skips. Each change runs on **the same seed** as the original, so differences come from the change, not luck. Each lists its trade-off, including when a change raises next Monday's recovery target.
 **Code:** `L3_levers/levers.py` → `build_levers`.
 **Test:** `test_levers_are_valid_configs_with_costs`.
 

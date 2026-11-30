@@ -675,12 +675,12 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .rx-axis, .rx-miss { fill: var(--ink-secondary); font-size: 11px; font-family: var(--font-mono); }
 .rx-day { fill: var(--ink); font-size: 13px; }
 .rx-day.is-worst, .rx-miss.is-worst { fill: var(--status-warning-text); font-weight: 600; }
-.rx-range { fill: color-mix(in srgb, var(--accent) 35%, transparent); }
+.rx-range { fill: color-mix(in srgb, var(--accent) 45%, transparent); stroke: var(--accent); stroke-width: 1.5; }
 .rx-mid { fill: var(--accent); }
 .rx-need { stroke: var(--status-warning); stroke-width: 2; stroke-dasharray: 6 4; }
 .rx-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink-secondary); margin-top: 6px; }
 .rx-legend i { display: inline-block; width: 12px; height: 10px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
-.rx-legend .k-range { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.rx-legend .k-range { background: color-mix(in srgb, var(--accent) 45%, transparent); border: 1.5px solid var(--accent); }
 .rx-legend .k-mid { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .rx-legend .k-need { height: 0; border-top: 2px dashed var(--status-warning); border-radius: 0; }
 
@@ -773,7 +773,7 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .run-side__rows { margin-top: 0.25rem; }
 .run-side__empty { margin: 0; color: var(--ink-secondary); }
 .run-side__open { align-self: flex-start; }
-.run-side.is-stale .run-side__big, .run-side.is-stale .run-side__rows, .run-side.is-stale .run-side__pills { opacity: 0.45; }
+.run-side.is-stale .run-side__big, .run-side.is-stale .run-side__rows, .run-side.is-stale .run-side__pills { opacity: 0.72; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink) 45%, transparent); }
 .run-side__stale { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.75rem; border: 1px solid var(--status-warning); border-radius: 10px; color: var(--ink); }
 .run-side__stale strong { color: var(--status-warning-text, var(--status-warning)); }
 .run-side__stale button { align-self: flex-start; }
@@ -911,3 +911,9 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .rx-chart svg { min-width: 520px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } *, *::before, *::after { transition: none !important; } }
+
+/* Touch targets: at least 44px on touch screens (WCAG 2.5.5 target size). */
+@media (pointer: coarse) {
+  button, .button, select, .app-tabs a, #stepper button, .rx-ex button, .rx-lev, summary { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+}
