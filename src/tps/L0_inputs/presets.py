@@ -27,8 +27,11 @@ SCENARIOS = {
 }
 RECOVERY = {
     "spares": ("Scheduled spares", "Losses are covered by scheduled spares only."),
-    "flex": ("Fleet flex", "Idle mission-capable aircraft can also cover losses (2407 adds)."),
+    "spares_10": ("10% spares", "Spares at 10% of each first go, rounded up. Losses are covered by spares only."),
+    "spares_20": ("20% spares", "Spares at 20% of each first go, rounded up; 20% is the usual cap."),
+    "flex": ("2407 adds", "Idle mission-capable aircraft can also cover losses (2407 adds)."),
 }
+SPARE_RATES = {"spares_10": 0.10, "spares_20": 0.20}
 
 
 def _fits(goes: list[int], rules, commit: int) -> bool:
@@ -72,5 +75,9 @@ def scenario_config(base: dict[str, Any], scenario: str, recovery: str) -> dict[
     if recovery not in RECOVERY:
         raise ValueError(f"unknown recovery model {recovery}")
     config.setdefault("options", {})["allow_2407_adds"] = recovery == "flex"
+    if recovery in SPARE_RATES:
+        config.setdefault("rules", {})["spare_rate"] = SPARE_RATES[recovery]
+        for day in config.get("schedule", {}).values():
+            day.pop("spares", None)   # typed spare counts would override the rate
     config["name"] = f"{base.get('name', 'Unit')}: {SCENARIOS[scenario][0]}, {RECOVERY[recovery][0].lower()}"
     return config

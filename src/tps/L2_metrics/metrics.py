@@ -230,6 +230,11 @@ def summarize(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...]
             "share_weeks_with_2407_adds": _share(s["adds_2407"] > 0 for s in scores),
             "mean_days_over_commit_in_practice": mean(s["days_over_commit"] for s in scores),
             "mean_spare_sorties_per_week": mean(s["spare_sorties"] for s in scores),
+            "share_weeks_with_spare_flown": _share(s["spare_sorties"] > 0 for s in scores),
+            # [L-5] short next Monday: fewer aircraft ready than the first flying day's first go needs
+            "first_go_need": weeks[0][0][0]["planned_by_go"][0],
+            "share_next_monday_below_first_go": _share(
+                s["next_monday_ready"] < weeks[0][0][0]["planned_by_go"][0] for s in scores),
             "mean_repeat_recur_breaks_per_week": mean(s["repeat_recur_events"] for s in scores),
             "mean_new_beyond_24hr_per_week": mean(s["new_beyond_24hr"] for s in scores),
         },

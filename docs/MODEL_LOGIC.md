@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.13**
+**Turn Pattern Sustainability, model `tps` 0.14**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -404,7 +404,7 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 
 ### L-1: Testing fixes
 **Source:** Model choice. DAFI 21-101 ¶1.3.3 calls for helping units assess shortfalls and build action plans.
-**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and more weekend repair hours. Each change runs on **the same seed** as the original, so differences come from the change, not luck. Each lists its trade-off, including when a change raises next Monday's recovery target.
+**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and weekend recovery at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours. Each change runs on **the same seed** as the original, so differences come from the change, not luck. Each lists its trade-off, including when a change raises next Monday's recovery target.
 **Code:** `L3_levers/levers.py` → `build_levers`.
 **Test:** `test_levers_are_valid_configs_with_costs`.
 
@@ -413,6 +413,24 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Rule:** Take one sortie off the weakest day's last go and give it to one of the two steadiest flying days (lowest chance of missing the plan, then widest margin of ready aircraft), on the same go if the rules allow, otherwise the latest go that does. Weekly sorties stay the same. Every fix is labeled a maintenance lever (spares, 2407 adds, weekend repairs) or a scheduling lever (fewer or moved sorties).
 **Code:** `L3_levers/levers.py` → `_moves`, `build_levers`.
 **Test:** `test_moves_keep_weekly_sorties_and_rules`.
+
+### L-3: How sure a change is
+**Source:** Model choice; paired comparison with common random numbers (Law, *Simulation Modeling and Analysis*, ch. 10).
+**Rule:** The Results page tests each change on six seeds. On each seed the plan and the changed plan run on the same draws, and the difference in the share of weeks that pass is kept. The page reports the mean difference and a 95% t interval on n − 1 degrees of freedom.
+**Code:** `L3_levers/paired.py` → `paired_interval`.
+**Test:** `test_interval_matches_a_hand_worked_t_interval`.
+
+### L-4: Grouping changes
+**Source:** Model choice: a change under 1 point a week is too small to plan around, however many runs detect it.
+**Rule:** A change **clearly helps** when its whole interval is above 0 and the mean gain is at least 1 point; it **makes it worse** when the interval is below 0 and the mean loss is at least 1 point; it has **little or no effect** when the interval stays within 1 point of 0. Anything else **needs more runs**.
+**Code:** `L3_levers/paired.py` → `group`.
+**Test:** `test_groups_use_a_one_point_margin`.
+
+### L-5: Risk of a change
+**Source:** Model choice.
+**Rule:** Each change also reports what it costs the fleet, in % of weeks: weeks that need a 2407 add, weeks with a spare flown, and weeks **short next Monday**, meaning fewer aircraft ready next Monday than Monday's first go needs.
+**Code:** `L2_metrics/metrics.py` → `summarize`.
+**Test:** `test_risk_metrics_count_weeks`.
 
 ### P-1: Weekly targets to test
 **Source:** Unit convention: focus permutations on the tempos that matter.

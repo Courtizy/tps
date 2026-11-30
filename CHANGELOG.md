@@ -2,6 +2,14 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.14.0] - 2026-11-30
+- **New example, the 2-Go Unit,** built from the original TPS defaults (synthetic values): 12 aircraft, MC 75% (9 ready Monday), a 5/2, 4/2, 4/2, 3/2, 2/0 week with 24 sorties required and no spares scheduled. 95% of sorties fly, yet only about 26% of weeks fly every planned sortie. The site now opens on it, at 10,000 weeks.
+- **Losses covered by** now offers 10% and 20% spares beside scheduled spares and 2407 adds. On this week both round up to 1 spare a day, so they give the same result.
+- **How sure each change is.** On the example, every change runs on six seeds against the plan on the same draws. The site reports the mean gain, a 95% t interval, and a group: clearly helps, little or no effect, makes it worse, or needs more runs, with a 1-point margin (L-3, L-4).
+- **Risk of each change**, in % of weeks: weeks that need a 2407 add, weeks with a spare flown, and weeks short next Monday (fewer aircraft ready than Monday's first go needs) (L-5).
+- Weekend recovery is tested at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours.
+- Simulation results for the existing examples are unchanged; their golden outputs match.
+
 ## [0.13.1] - 2026-11-22
 - **No false precision in the evenly spread mode.** With breaks evenly spread and fixes matched exactly, no random draw is made, so every simulated week is the same week. The Results page still showed a Wilson "95% range" such as 99.96% to 100% from 10,000 weeks, claiming precision from weeks that don't exist. Those runs are now marked `deterministic`, report no range, and say why; the convergence chart and seed check give way to a note.
 - **The headline range says what it is.** "95% range" now reads as simulation precision ("the true rate for these inputs is between ... (95%, from N weeks)"), so it isn't mistaken for how much one week varies from the next.

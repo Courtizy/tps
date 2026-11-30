@@ -81,22 +81,18 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
     if weakest:
         variants.extend(_moves(scenario, metrics, weakest, commit))
     weekend = dict(scenario.options.weekend_coverage_hours)
-    if weekend.get("Sat", 24) == 0 and weekend.get("Sun", 24) == 0:
-        variants.append({
-            "label": "One 8-hour repair shift each weekend day",
-            "group": "maintenance",
-            "patch": {"options": {"weekend_coverage_hours": {"Sat": 8, "Sun": 8}}},
-            "kind": "lever",
-            "cost": "Two weekend shifts",
-        })
-    if weekend.get("Sat", 24) < 24 or weekend.get("Sun", 24) < 24:
-        variants.append({
-            "label": "Weekend repairs around the clock",
-            "group": "maintenance",
-            "patch": {"options": {"weekend_coverage_hours": {"Sat": 24, "Sun": 24}}},
-            "kind": "lever",
-            "cost": "Full weekend manning",
-        })
+    sat, sun = weekend.get("Sat", 24), weekend.get("Sun", 24)
+    for hours, shifts in ((8, "one 8-hour shift"), (12, "one 12-hour shift"), (24, "two 12-hour shifts")):
+        if sat < hours or sun < hours:   # each tier, where it adds coverage on at least one weekend day
+            new = {"Sat": max(sat, hours), "Sun": max(sun, hours)}
+            added = new["Sat"] - sat + new["Sun"] - sun
+            variants.append({
+                "label": f"Weekend recovery, {hours} h",
+                "group": "maintenance",
+                "patch": {"options": {"weekend_coverage_hours": new}},
+                "kind": "lever",
+                "cost": f"{shifts.capitalize()} Saturday and Sunday: {added} more repair hours a weekend",
+            })
     return variants
 
 

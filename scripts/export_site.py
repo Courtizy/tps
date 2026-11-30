@@ -54,7 +54,34 @@ def day_status(p_met: float) -> tuple[str, str]:
     return "critical", "Shortfall"
 
 
-def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool) -> dict:
+DEFAULT_UNIT = "two_go_unit"
+
+
+def risk_of(m: dict) -> dict:
+    """What a plan costs the fleet, in % of weeks [L-5]."""
+    r = m["reported"]
+    return {"adds_2407_per_week": r["mean_2407_adds_per_week"], "share_weeks_with_2407_adds": r["share_weeks_with_2407_adds"],
+            "spares_flown_per_week": r["mean_spare_sorties_per_week"], "share_weeks_with_spare_flown": r["share_weeks_with_spare_flown"],
+            "first_go_need": r["first_go_need"], "share_next_monday_short": r["share_next_monday_below_first_go"],
+            "recovery_target": m["recovery"]["target"], "share_below_recovery_target": m["recovery"]["share_short"],
+            "next_monday_ready_mean": m["distributions"]["next_monday_ready"]["mean"]}
+
+
+def paired_fixes(config: dict, levers: list[dict], runs: int) -> dict:
+    """Each change against the plan on the same draws, over six seeds [L-3] [L-4]."""
+    from tps.L3_levers.paired import MARGIN, SEEDS, group, paired_interval
+    from tps.L3_levers.sweep import apply_patch
+    base = {s: run_plan(config, runs, s, example_weeks=0)["metrics"]["probability_success"] for s in SEEDS}
+    out = {}
+    for lever in levers:
+        changed = apply_patch(config, lever["patch"])
+        deltas = [100 * (run_plan(changed, runs, s, example_weeks=0)["metrics"]["probability_success"] - base[s]) for s in SEEDS]
+        iv = paired_interval(deltas)
+        out[lever["label"]] = {**iv, "deltas": deltas, "group": group(iv)}
+    return {"seeds": list(SEEDS), "runs": runs, "margin": MARGIN, "baseline": [100 * base[s] for s in SEEDS], "fixes": out}
+
+
+def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool, paired_runs: int = 0) -> dict:
     """Everything the shared results views show, precomputed by the engine so the public page only displays it."""
     from tps.L0_inputs.seasonality import has_seasonality, season_view
     from tps.L1_engine.replay import replay
@@ -65,7 +92,8 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     fixes = []
     for lever in build_levers(config, record["metrics"]):
         result = run_plan(apply_patch(config, lever["patch"]), runs, seed, example_weeks=0)
-        fixes.append({**{k: v for k, v in lever.items() if k != "patch"}, "record": slim(result)})
+        fixes.append({**{k: v for k, v in lever.items() if k != "patch"}, "record": slim(result),
+                      "risk": risk_of(result["metrics"])})
     margins = []
     for name in INPUTS:
         m = break_even(config, name, seed, min(1000, runs), 0.85)
@@ -77,7 +105,13 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
             r = replay(config, seed, week)
             r.pop("events", None)
             replays[str(week)] = r
-    out = {"fixes": fixes, "margins": margins, "replays": replays,
+    paired = None
+    if paired_runs:
+        levers = [lv for lv in build_levers(config, record["metrics"]) if lv["kind"] != "baseline"]
+        paired = paired_fixes(config, levers, paired_runs)
+        for fix in fixes:
+            fix["paired"] = paired["fixes"].get(fix["label"])
+    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired,
            "season": season_view(config, min(1000, runs), seed) if has_seasonality(config) else None, "search": None}
     if with_search:
         from tps.L3_levers.patterns import analyze, generate
@@ -95,7 +129,8 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     return out
 
 
-def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: int, seed: int, stamp: dict) -> dict:
+def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: int, seed: int, stamp: dict,
+                  paired_runs: int = 0) -> dict:
     """One preset, run by the engine, in the JSON shape the Results page reads."""
     config = scenario_config(base, scenario, recovery)
     full = run_plan(config, runs, seed)
@@ -145,12 +180,14 @@ def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: 
             "ready_next_monday_median": nm["p50"], "recovery_target": m["recovery"]["target"],
             "adds_2407_per_week": m["reported"]["mean_2407_adds_per_week"],
         },
+        "risk": risk_of(m),
         "binding": {"day": weakest["day"], "p_day_met": weakest["p_day_met"],
                     "requirement": "recovery next Monday" if weakest["day"] == "Next Mon" else "every planned sortie"},
         "summary": m["summary_text"],
         "days": days,
         "record": full,
-        "insights": insights_for(config, full, runs, seed, with_search=(scenario == "baseline" and recovery == "spares")),
+        "insights": insights_for(config, full, runs, seed, with_search=(scenario == "baseline" and recovery == "spares"),
+                                 paired_runs=paired_runs),
         **stamp,
     }
 
@@ -168,7 +205,10 @@ def parse_changelog(text: str) -> list[dict]:
     return entries
 
 
-def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, include_engine: bool = True) -> dict:
+def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, include_engine: bool = True,
+           example_runs: int = 0, paired_runs: int = 0) -> dict:
+    """example_runs and paired_runs: weeks for the default unit's baseline presets (the example the site opens
+    on), and for the six-seed paired test of each change on them. 0 uses runs, and skips the paired test."""
     built_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     stamp = {"generated_at": built_at, "model_version": __version__, "commit": commit}
     out.mkdir(parents=True, exist_ok=True)
@@ -196,12 +236,14 @@ def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, in
     for unit_id, config in units:
         for scenario in SCENARIOS:
             for recovery in RECOVERY:
-                result = preset_result(unit_id, config, scenario, recovery, runs, seed, stamp)
+                lead = unit_id == DEFAULT_UNIT and scenario == "baseline"
+                result = preset_result(unit_id, config, scenario, recovery, (example_runs or runs) if lead else runs, seed,
+                                       stamp, paired_runs=paired_runs if lead else 0)
                 (data / f"preset_{result['id']}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
                 index["presets"].append({"id": result["id"], "unit": unit_id, "scenario": scenario, "recovery": recovery,
                                          "weeks_meeting_every_requirement": result["kpis"]["weeks_meeting_every_requirement"]})
     preferred = [p for p in index["presets"] if p["scenario"] == "baseline" and p["recovery"] == "spares"]
-    index["default"] = next((p["id"] for p in preferred if p["unit"] == "synthetic_week"), preferred[0]["id"] if preferred else None)
+    index["default"] = next((p["id"] for p in preferred if p["unit"] == DEFAULT_UNIT), preferred[0]["id"] if preferred else None)
     (data / "presets.json").write_text(json.dumps(index, indent=1) + "\n")
     changelog = ROOT / "CHANGELOG.md"
     entries = parse_changelog(changelog.read_text(encoding="utf-8")) if changelog.exists() else []
@@ -243,12 +285,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=20261004)
+    parser.add_argument("--example-runs", type=int, default=10000, help="weeks for the example the site opens on")
+    parser.add_argument("--paired-runs", type=int, default=10000, help="weeks per seed in the six-seed test of each change")
     parser.add_argument("--commit", default=None)
     parser.add_argument("--stamp", action="store_true", help="tag page files with ?v=<commit> (CI)")
     args = parser.parse_args()
     commit = args.commit or current_commit()
     configs = sorted(p for p in (ROOT / "configs" / "public").glob("*.json"))
-    index = export(configs, ROOT / "site", args.runs, args.seed, commit)
+    index = export(configs, ROOT / "site", args.runs, args.seed, commit,
+                   example_runs=args.example_runs, paired_runs=args.paired_runs)
     if args.stamp:
         stamp_files(ROOT / "site", commit)
     print(f"Exported {len(index['presets'])} presets to site/data (model {__version__}, commit {commit[:7]})")
