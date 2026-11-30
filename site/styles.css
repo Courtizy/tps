@@ -793,11 +793,17 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 
 /* ---------------------------------------------------------------- Overview (landing) */
 .lp { max-width: 1160px; margin: 0 auto; padding: 48px 24px 32px; display: flex; flex-direction: column; gap: 72px; }
-.lp-hero { max-width: 760px; display: flex; flex-direction: column; gap: 16px; }
-.lp-title { font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.1; margin: 0; letter-spacing: -0.01em; }
+.lp-hero { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 48px; align-items: center; }
+.lp-hero__copy { display: flex; flex-direction: column; gap: 16px; }
+.lp-eyebrow { margin: 0; font-weight: 600; font-size: 0.9rem; color: var(--accent); }
+.lp-hero__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.lp-hero__cards .card { padding: 16px; }
+.lp-hero__cards p { margin: 6px 0 0; font-size: 0.92rem; color: var(--ink-secondary); line-height: 1.45; }
+.lp-hero__phone { display: flex; flex-direction: column; align-items: center; gap: 10px; text-decoration: none; color: var(--ink-secondary); font-size: 0.9rem; }
+.lp-hero__phone img { width: 100%; height: auto; border: 8px solid var(--ink); border-radius: 34px; display: block; box-shadow: 0 24px 48px -28px rgba(0,0,0,.5); }
+.lp-links { display: flex; gap: 24px; flex-wrap: wrap; margin: 0; }
+.lp-title { font-size: clamp(2.1rem, 5vw, 3.4rem); font-weight: 800; line-height: 1.1; margin: 0; letter-spacing: -0.01em; }
 .lp-lead { font-size: 1.15rem; color: var(--ink-secondary); margin: 0; line-height: 1.55; }
-.lp-by { margin: 4px 0 0; font-size: 0.9rem; color: var(--ink-muted); }
-.lp-by strong { color: var(--ink); }
 .lp-h { font-size: 1.6rem; line-height: 1.2; margin: 6px 0 10px; }
 .lp-muted { color: var(--ink-secondary); line-height: 1.6; }
 .lp-small { font-size: 0.85rem; }
@@ -831,6 +837,9 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 #m-case h4 { margin: 20px 0 6px; }
 @media (max-width: 860px) {
   .lp { padding: 28px 16px; gap: 48px; }
+  .lp-hero { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .lp-hero__cards { grid-template-columns: minmax(0, 1fr); }
+  .lp-hero__phone { max-width: 240px; margin: 0 auto; }
   .lp-feature, .lp-feature--flip, .lp-phone-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .lp-feature--flip .lp-copy { order: 0; }
   .lp-cards, .lp-three, .lp-stats { grid-template-columns: minmax(0, 1fr); }
@@ -838,3 +847,18 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .lp-phone img { border-width: 4px; border-radius: 18px; }
 }
 .run-side__rows .num { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Tabs: icons on the phone only; the tab bar moves to the bottom there */
+.app-tabs svg { display: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 720px) {
+  .app-tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; border-bottom: 0; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); z-index: 20; }
+  .app-tabs__inner { display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px 8px; gap: 4px; overflow: visible; }
+  .app-tabs a, .app-tabs a[aria-current="page"] { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; border: 0; background: transparent; box-shadow: none; border-radius: 12px; font-size: 0.75rem; font-weight: 600; color: var(--ink-muted); }
+  .app-tabs a[aria-current="page"] { color: var(--accent); }
+  .app-tabs a[aria-current="page"]:hover { color: var(--accent); }
+  .app-tabs a[aria-current="page"] svg { stroke-width: 2.2; }
+  .app-tabs svg { display: block; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .step-nav { bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .tour-box { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+}
