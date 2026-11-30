@@ -260,7 +260,7 @@ def _why(log, days, score, scenario, t) -> list[str]:
             lines.append(f"{name} missed its plan by {len(lost)} sortie{'s' if len(lost) > 1 else ''} "
                          f"on go{'es' if len(gos) > 1 else ''} {go_text}.")
         elif day_event and day_event["ready"] < day_event["needed"]:
-            lines.append(f"{name} started with {day_event['ready']} aircraft ready for a front line of {day_event['needed']}.")
+            lines.append(f"{name} started with {day_event['ready']} aircraft ready for {day_event['needed']} lines and spares.")
         if day_event and day_event["ready"] < day_event["first_go"]:
             for d in day_event["down"][:3]:
                 lines.append(_down_reason(log, d["tail"], day_starts(scenario)[days.index(row)], t))
@@ -276,7 +276,7 @@ def _why(log, days, score, scenario, t) -> list[str]:
                 abort_goes = sorted({a["go"] for a in aborts})
                 lines.append(f"{_tails_phrase([a['tail'] for a in aborts])} ground aborted on "
                              f"go{'es' if len(abort_goes) > 1 else ''} {' and '.join(map(str, abort_goes))}; with {spares} spare"
-                             f"{'s' if spares != 1 else ''} on the front line, go {e['go']} ran out of replacements.")
+                             f"{'s' if spares != 1 else ''} scheduled, go {e['go']} ran out of replacements.")
             elif e["cause"] == "lost_turn_short":
                 earlier = [b for b in log if b["kind"] in ("break", "abort") and b["day"] == failure_day and b["t"] <= e["t"]]
                 for b in earlier[:3]:

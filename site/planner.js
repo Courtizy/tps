@@ -43,7 +43,7 @@
       const title = document.querySelector(`.plan .step[data-step="${step}"] .step-title`);
       if (title) { title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true }); }
       const top = $("stepper").getBoundingClientRect().top;
-      if (top < 0) $("stepper").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (top < 0) $("stepper").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     }
   }
 
@@ -81,6 +81,7 @@
         h("span", { class: "rx-step", text: "YOUR RUN" }),
         h("p", { class: "run-side__empty", text: "No run yet. Set the plan, then run it on step 4." }),
         reference ? h("p", { class: "rx-small rx-muted", text: `${reference.label}: ${pct(reference.share)} of weeks.` }) : null,
+        h("p", { class: "rx-small" }, h("a", { href: "#results", text: "See the example result →" })),
         step < STEPS ? h("button", { type: "button", class: "secondary", onclick: () => goStep(STEPS), text: "Go to step 4 →" }) : null);
       return;
     }
@@ -139,18 +140,19 @@
     document.body.classList.toggle("planner-full", on);
     if (typeof setPlanCollapsed === "function") document.body.classList.toggle("plan-collapsed", on);
     $("run-full").hidden = !on;
-    if (on) { fullView(); $("run-full").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (on) { fullView(); $("run-full").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); }
     else $("run-full").replaceChildren();
   }
 
   /* ------------------------------------------------------------ hooks from app.js */
   function onRun(record) {
-    runConfig = JSON.stringify(record.config ? formToConfig() : {});
+    // runConfig was taken in beforeRun, so edits made while the run was going still mark it out of date.
     side();
     if (full) fullView();
-    else if (window.matchMedia("(max-width: 920px)").matches) $("run-side").scrollIntoView({ behavior: "smooth", block: "start" });
+    else if (window.matchMedia("(max-width: 920px)").matches) $("run-side").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
   function beforeRun() {
+    runConfig = JSON.stringify(formToConfig());
     if (typeof liveRecord !== "undefined" && liveRecord) { previous = liveRecord.metrics.probability_success; if (reference && reference.label === "example") reference = null; }
   }
   function onChange() { summaries(); if ($("run-side")) side(); }

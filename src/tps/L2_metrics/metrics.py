@@ -22,7 +22,7 @@ Z95 = 1.959963984540054
 FAILURE_WORDS = {
     "Daily Schedule Miss": "a day's planned sorties aren't all flown",
     "Sortie Shortfall": "the week falls short of required sorties",
-    "Aircraft Availability": "too few aircraft are ready for a day's front line",
+    "Aircraft Availability": "too few aircraft are ready for a day's lines and spares",
     "TTP Commit": "a day's plan is above commit",
     "Recovery": "too few aircraft are ready for next Monday",
     "Repair Backlog": "the repair backlog is above its limit",

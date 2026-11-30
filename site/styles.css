@@ -762,7 +762,7 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .step .run-bar { margin-top: 1rem; }
 .planner-full .run-side, body:not(.planner-full) #run-full { display: none; }
 #run-full { display: grid; gap: 1.5rem; min-width: 0; }
-.run-side { display: flex; flex-direction: column; gap: 0.6rem; position: sticky; top: 1rem; }
+.run-side { display: flex; flex-direction: column; gap: 0.6rem; }
 .run-side__top { display: flex; justify-content: space-between; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; }
 .run-side__big { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
 .run-side__pct { font-size: 3rem; font-weight: 700; color: var(--accent); line-height: 1; }
@@ -895,3 +895,19 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .rx-side { top: 16px; }
   .method-nav { top: 16px; }
 }
+
+/* Results layout: a grid, so the sidebar never sits alone (861–959 px). Under 960 px the answer comes right after the pickers. */
+.rx { display: grid; grid-template-columns: 270px minmax(0, 1fr); }
+.rx-side { max-width: none; }
+@media (max-width: 960px) {
+  .rx { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .rx-side { display: contents; }
+  .rx-ex { order: 1; }
+  .rx-main { order: 2; }
+  .rx-side > :not(.rx-ex) { order: 3; }
+}
+@media (max-width: 600px) {
+  .rx-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .rx-chart svg { min-width: 520px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } *, *::before, *::after { transition: none !important; } }

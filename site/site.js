@@ -57,7 +57,7 @@
     h("img", { src: img, alt, loading: "lazy", width: 390, height: 844 }),
     h("figcaption", {}, h("strong", { text: step }), h("span", { text: line })));
 
-  function tryExample() { window.tpsPendingConfig = { config: state.home.record.config, result: state.home.kpis.weeks_meeting_every_requirement }; }
+  function tryExample() { const h0 = state.home; window.tpsPendingConfig = { config: h0.record.config, result: h0.kpis.weeks_meeting_every_requirement, seed: h0.simulation.seed, weeks: h0.simulation.runs_used }; }
 
   function renderOverview() {
     const c = caseNumbers(), p = c.home;
@@ -96,7 +96,7 @@
         h("div", { class: "lp-copy" },
           h("span", { class: "rx-step", text: "WHAT TO CHANGE" }),
           h("h3", { class: "lp-h", text: "Know which fixes help every time." }),
-          h("p", { class: "lp-muted", text: "Each change is tested on the same simulated weeks, then on five more seeds. See how far it moves the plan toward 85%, how sure that is, and what it risks." })),
+          h("p", { class: "lp-muted", text: "Each change is tested on six seeds against the plan. See how far it moves the plan toward 85%, how sure that is, and what it risks." })),
         frame("courtizy.github.io/tps/#results", "img/change.png", "What to change: each change as a dot against today’s rate and the 85% bar, grouped by whether it clearly helps.")),
 
       h("section", { class: "lp-feature" },
@@ -153,7 +153,7 @@
     const sh = (v) => `${inN(v)} weeks in 100`;
     return [
       h("p", { class: "rx-step", text: "WORKED CASE · 4 MINUTE READ" }),
-      h("h3", { class: "lp-h", text: `The unit made its numbers. It flew the published schedule 1 week in ${Math.max(1, Math.round(1 / Math.max(c.share, 0.01)))}.` }),
+      h("h3", { class: "lp-h", text: `${inN(c.flown)} of every 100 sorties fly. The published schedule holds 1 week in ${Math.max(1, Math.round(1 / Math.max(c.share, 0.01)))}.` }),
       h("p", { class: "lp-muted lp-small num", text: `Example data · ${p.unit_name} · no spares scheduled · ${p.simulation.runs_used.toLocaleString("en-US")} weeks · seed ${p.simulation.seed} · build ${String(p.commit).slice(0, 7)}` }),
       h("h4", { text: "1 · The question" }),
       h("p", { text: `Can ${inp.pai} aircraft (PAI), ${c.mon.ready_p50} of them ready on Monday at a ${pct(inp.mc_rate)} MC rate, fly ${inp.weekly_sorties} sorties across a ${week} week against a requirement of ${inp.required_sorties}, and be ready to do it again next Monday? (5/2 means 5 sorties on the first go and 2 on the second.)` }),
@@ -165,22 +165,22 @@
       h("h4", { text: "2 · What the numbers showed" }),
       h("p", { text: `By the usual yardsticks this unit looks fine: ${inN(c.flown)} of every 100 sorties fly, and it flies its ${c.required} required sorties in ${sh(c.meetsRequired)}. But in ${sh(1 - p.record.metrics.components.every_day_flown)}, at least one day comes up short of the schedule it published. The jets are there: Monday starts with ${c.mon.ready_p50} ready to fly ${c.mon.aircraft_needed}. The plan schedules no spares, so when a prepared jet ground aborts, nothing covers it and the sortie is lost. Ground aborts with no spare cause ${pct(c.abortShare)} of lost sorties.` }),
       h("h4", { text: "3 · The comparison" }),
-      h("p", { text: "Three ways to cover a lost sortie, on the same random draws:" }),
+      h("p", { text: "Three ways to cover a lost sortie, each run with the same seeds:" }),
       h("ul", {},
         c.adds !== null ? h("li", {}, h("strong", { text: "Allow 2407 adds: " }), `${inN(c.share + c.adds / 100)} weeks in 100 (${c.adds >= 0 ? "+" : ""}${c.adds.toFixed(1)} points, averaged over 6 seeds). An unplanned jet is added when one is lost; it needs ops and maintenance approval and counts as a deviation.`) : null,
         c.s10 ? h("li", {}, h("strong", { text: "Spares at 10%: " }), `${sh(c.s10)}, still below the bar.`) : null,
         c.s20 ? h("li", {}, h("strong", { text: "Spares at 20%: " }), Math.abs(c.s20 - c.s10) < 0.0005 ? `exactly the same, ${sh(c.s20)}.` : `${sh(c.s20)}.`) : null),
       c.s10 && c.s20 && Math.abs(c.s20 - c.s10) < 0.0005 ? [
         h("h4", { text: "4 · The surprise" }),
-        h("p", { text: "10% and 20% spares gave identical results. Spares round up from each day’s first go, and on this week both work out to exactly 1 spare a day. Most units cap spares at 20%, so the most a unit would schedule here is the same 1 spare a day that 10% already gives. Planners set spares as a percentage; the fleet gets whole jets." })] : null,
+        h("p", { text: "10% and 20% spares gave identical results. Spares round up from each day’s first go, and on this week both work out to exactly 1 spare a day. If spares are capped at 20%, the most a unit could schedule here is the same 1 spare a day that 10% already gives. Planners set spares as a percentage; the fleet gets whole jets." })] : null,
       h("h4", { text: "5 · The assumption that matters most" }),
-      h("p", { text: "Breaks and aborts here vary from week to week, as real ones do, so some weeks have no aborts at all. If they came in fixed weekly counts instead, almost every week would have an abort and the rate would fall to a few percent. That gap is far larger than the simulation’s own uncertainty: more runs wouldn’t change the answer, better inputs would. The model counts maintenance losses only; weather, ops and supply cancels would push the real sortie rate lower." }),
+      h("p", { text: "Breaks and aborts here vary from week to week, as real ones do, so some weeks have no aborts at all. If they came in fixed weekly counts instead, almost every week would have an abort and the rate would fall to about 6%; part of that drop comes from rounding 1.7 aborts a week up to 2. With 1 spare a day it holds near 80% either way. That gap is far larger than the simulation’s own uncertainty: more runs wouldn’t change the answer, better inputs would. The model counts maintenance losses only; weather, ops and supply cancels would push the real sortie rate lower." }),
       h("h4", { text: "6 · What the evidence supports" }),
       h("p", { text: "The method and its sensitivities, on example inputs. The readable and fast engines agree exactly, and every rule is traced to a test. It has not been checked against a real unit’s history." }),
       h("h4", { text: "7 · What I’d tell the scheduler" }),
       h("ul", {},
         c.s10 ? h("li", { text: `Now: schedule 1 spare a day. It lifts the plan from ${inN(c.share)} to ${inN(c.s10)} weeks in 100, and 10% is enough.` }) : null,
-        h("li", { text: `To clear the bar: get standing approval to use 2407 adds when an abort has no spare to cover it.${c.bothShare ? ` With 1 spare a day, that reaches ${inN(c.bothShare)}.` : ""}` }),
+        h("li", { text: `To clear the bar: pre-coordinate 2407 adds with Ops and the MOC for an abort with no spare to cover it; each add is a schedule deviation.${c.adds !== null ? ` Adds alone reach ${inN(c.share + c.adds / 100)} weeks in 100.` : ""}${c.bothShare ? ` On top of 1 spare a day they reach ${inN(c.bothShare)}, because next Monday then needs one more aircraft ready.` : ""}` }),
         c.s20 && c.s10 && Math.abs(c.s20 - c.s10) < 0.0005 ? h("li", { text: "Don’t raise spares from 10% to 20% expecting more. On this week they give the same 1 a day." }) : null,
         h("li", { text: `Report schedule effectiveness by day, not just the weekly total. The weekly total hides ${inN(1 - c.share)} failed weeks in 100.` })),
       h("div", { class: "button-row" },
@@ -192,7 +192,8 @@
   // The Results page uses the planner's own results view, fed the preset the engine precomputed.
   const resultHome = { node: null, parent: null, next: null };
   function mountResult(target) {
-    const node = document.getElementById("result");
+    const node = resultHome.node || document.getElementById("result");
+    if (!node) return;
     if (!resultHome.node) { resultHome.node = node; resultHome.parent = node.parentNode; resultHome.next = node.nextSibling; }
     if (target) target.append(node); else resultHome.parent.insertBefore(node, resultHome.next);
   }
@@ -236,7 +237,7 @@
       ["model", "The model", [
         h("ol", { class: "steps" },
           h("li", {}, h("strong", { text: "Simulate" }), h("p", { text: "Each run draws breaks, aborts and fix times for every aircraft and sortie, on a timeline of goes." })),
-          h("li", {}, h("strong", { text: "Recover" }), h("p", { text: "Scheduled spares cover losses. Under fleet flex, idle mission-capable aircraft can also step in. Repairs finish within each fix window." })),
+          h("li", {}, h("strong", { text: "Recover" }), h("p", { text: "Scheduled spares cover losses. When 2407 adds are allowed, idle mission-capable aircraft can also step in. Repairs finish within each fix window." })),
           h("li", {}, h("strong", { text: "Score" }), h("p", { text: "A week passes only if sorties, the schedule, availability, commit, recovery and backlog all hold." }))),
         h("p", {}, "Full detail, rule by rule: ", h("a", { href: `${REPO}/blob/main/docs/MODEL_LOGIC.md`, text: "MODEL_LOGIC.md" }))]],
       ["case", "Worked case", workedCase()],
@@ -266,7 +267,7 @@
       h("nav", { class: "method-nav", "aria-label": "On this page" },
         h("p", { class: "eyebrow", text: "On this page" }),
         sections.map(([id, title]) => h("button", { type: "button", class: "link-button", text: title,
-          onclick: () => { const d = $(`#m-${id}`); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); } }))),
+          onclick: () => { const d = $(`#m-${id}`); d.open = true; d.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); } }))),
       h("div", { class: "method-body" }, sections.map(([id, title, body], i) => h("details", { id: `m-${id}`, class: "card method-section", open: !phone || i === 0 },
         h("summary", {}, h("h3", { text: title })), body)))));
   }

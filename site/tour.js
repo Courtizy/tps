@@ -25,7 +25,7 @@
     { page: "results", target: sec("rx-why"), title: "2 · Why weeks fail",
       text: "Jets ready each day against what the day needs, and every lost sortie with its cause. The cause list is the same on every run, so you can compare runs." },
     { page: "results", target: sec("rx-fix"), title: "3 · What to change",
-      text: "Each change runs on the same simulated weeks, then on five more seeds. Dots show where it lands against today and the 85% bar; the Risk line says what it costs." },
+      text: "Each change runs on six seeds against the plan. Dots show where it lands against today and the 85% bar; the Risk line says what it costs." },
     { page: "results", target: sec("rx-sure"), title: "4 · How sure",
       text: "The range on the headline, how much it moves across seeds, and what hasn’t been checked yet." },
     { page: "results", target: ".rx-ex", title: "Try another example",
@@ -56,9 +56,15 @@
     await sleep(400);
     return record().metrics;
   }
+  // Put back the plan, the seed and the run length the tour changed.
+  function restorePlan(ctx) {
+    loadConfig(ctx.original);
+    if (ctx.seed !== undefined) q("#seed").value = ctx.seed;
+    if (ctx.weeks) { q("#iterations").value = ctx.weeks; q("#iterations").dispatchEvent(new Event("change")); }
+  }
   const PLANNER = [
     { page: "run", target: "#stepper", title: "Four steps",
-      action: async (ctx) => { await waitFor(() => !q("#run").disabled, 120000); ctx.original = formToConfig(); planner().goStep(1, false); },
+      action: async (ctx) => { await waitFor(() => !q("#run").disabled, 120000); ctx.original = formToConfig(); ctx.seed = q("#seed").value; ctx.weeks = q("#iterations").value; planner().goStep(1, false); },
       text: "Unit, week, rates and fixes, covering losses. Each step shows a one-line summary, and you can jump to any of them." },
     { page: "run", target: "#grid-body", title: "The week",
       action: async () => { planner().goStep(2, false); },
@@ -71,7 +77,7 @@
       text: (ctx) => `1,000 weeks, seed 42: ${pct(ctx.m0.probability_success)} of weeks meet every requirement. The result sits beside the plan.` },
     { page: "run", target: "#run-side", title: "Add 1 spare a day",
       action: async (ctx) => { ctx.m1 = await runPlanner(ctx, (cfg) => { cfg.rules.spare_rate = 0.10; }); },
-      text: (ctx) => `10% spares: ${pct(ctx.m1.probability_success)} of weeks (${pts(ctx.m0.probability_success, ctx.m1.probability_success)}), same seed, so the difference is the change.` },
+      text: (ctx) => `10% spares: ${pct(ctx.m1.probability_success)} of weeks (${pts(ctx.m0.probability_success, ctx.m1.probability_success)}), same seed, one run.` },
     { page: "run", target: "#run-side", title: "Out of date",
       action: async () => { const i = q("#spare_rate"); i.value = "20"; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(400); },
       text: "Change any input and the result dims and says it’s out of date until you run again." },
@@ -79,7 +85,7 @@
       action: async (ctx) => { await runPlanner(ctx, (cfg) => { cfg.rules.spare_rate = 0.10; }); planner().openFull(true); await sleep(400); },
       text: "Your run in the same four sections as the Results page. Test the changes runs each lever on your week." },
     { page: "run", target: ".run-intro", title: "Your turn",
-      action: async (ctx) => { planner().openFull(false); loadConfig(ctx.original); planner().goStep(1, false); await sleep(300); },
+      action: async (ctx) => { planner().openFull(false); restorePlan(ctx); planner().goStep(1, false); await sleep(300); },
       text: "The plan is back as it was. Change any input and run it again." },
   ];
 
@@ -117,7 +123,7 @@
       if (s.action) await s.action(tour.ctx);
       if (!tour || tour.token !== token) return;
       const target = q(s.target);
-      if (target) { target.classList.add("tour-target"); target.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      if (target) { target.classList.add("tour-target"); target.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); }
       el.querySelector(".tour-text").textContent = typeof s.text === "function" ? s.text(tour.ctx) : s.text;
     } catch (error) {
       el.querySelector(".tour-text").textContent = `This step couldn't finish (${error.message}). Use Next to keep going.`;
@@ -140,10 +146,11 @@
     const el = q("#tour-box"); if (el) el.remove();
     // Put back what the tour changed.
     if (name === "results" && site() && site().ready()) site().pick(site().defaultPick());
-    if (name === "planner" && ctx.original && typeof loadConfig === "function") { if (window.TPSPlanner) window.TPSPlanner.openFull(false); loadConfig(ctx.original); }
+    if (name === "planner" && ctx.original && typeof loadConfig === "function") { if (window.TPSPlanner) window.TPSPlanner.openFull(false); restorePlan(ctx); }
   }
   document.addEventListener("keydown", (e) => {
-    if (!tour || e.target.closest("input, select, textarea")) return;
+    if (!tour || e.target.closest("input, select, textarea, .rx-col")) return;
+    if (q("#tour-box [data-act=next]") && q("#tour-box [data-act=next]").disabled && e.key !== "Escape") return;   // a step is still working
     if (e.key === "ArrowRight") step(1);
     if (e.key === "ArrowLeft" && tour.i > 0) step(-1);
     if (e.key === "Escape") end();

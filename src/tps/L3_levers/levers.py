@@ -42,7 +42,7 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                 "group": "maintenance",
                 "patch": {"schedule": {weakest: {"spares": day_spares(plan, rules) + 1}}},
                 "kind": "lever",
-                "cost": f"1 more aircraft on the {weakest} front line" + (" (above commit)" if over_commit(plan, 1) else "")
+                "cost": f"1 more committed aircraft on {weakest} (lines + spares)" + (" (above commit)" if over_commit(plan, 1) else "")
                 + raises_target([plan]),
             })
         goes = [g for g in plan.goes if g]
@@ -67,7 +67,7 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
             "group": "maintenance",
             "patch": {"schedule": {d: {"spares": day_spares(p, rules) + 1} for d, p in flying_plans.items()}},
             "kind": "lever",
-            "cost": "1 more aircraft on each day's front line" + (" (above commit on some days)" if above else "")
+            "cost": "1 more committed aircraft every day (lines + spares)" + (" (above commit on some days)" if above else "")
             + raises_target(list(flying_plans.values())),
         })
     if not scenario.options.allow_2407_adds:

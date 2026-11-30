@@ -110,7 +110,7 @@
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
         p.recovery === "flex" ? row("2407 adds", "allowed") : null),
-      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement }; } }));
+      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement, seed: p.simulation.seed, weeks: p.simulation.runs_used }; } }));
   }
 
   /* ------------------------------------------------------------ 1 · the answer */
@@ -281,6 +281,8 @@
 
   /* ------------------------------------------------------------ 3 · what to change */
   const GROUPS = [["helps", "✓ Clearly helps"], ["little", "≈ Little or no effect"], ["more", "? Needs more runs"], ["worse", "✕ Makes it worse"]];
+  // One run per change (a Planner run) has no interval, so it can't say "clearly" [L-4].
+  const ONE_RUN_GROUPS = [["helps", "▲ Higher on this run"], ["little", "≈ Within a point on this run"], ["more", "? Needs more runs"], ["worse", "▼ Lower on this run"]];
 
   function fixRows(p) {
     const base = p.record.metrics, b0 = base.probability_success * 100;
@@ -305,7 +307,7 @@
     const best = fixes.filter((f) => f.label !== "Allow 2407 adds" && f._group === "helps")[0];
     const row = (f) => {
       const n = changeName(f, cfg);
-      const goal = f._rate >= BAR * 100;
+      const goal = b0 < BAR * 100 && f._rate >= BAR * 100;
       const iv = f._low === null ? "one seed" : (f._low === f._high ? "0 on every run" : `95%: ${pts(f._low)} to ${pts(f._high)}`);
       const lo = X(Math.min(b0, f._rate)), wid = Math.abs(X(f._rate) - X(b0));
       const deltas = f.paired && f.paired.deltas ? f.paired.deltas : null;
@@ -361,16 +363,18 @@
         h("span", { class: "rx-lev__plot rx-lev__ticks num" }, [0, 25, 50, 75, 100].map((v) => h("span", { style: `left:${X(v)}px`, text: String(v) }))),
         h("span", { class: "rx-small rx-right", text: "% of weeks" })),
       h("div", { class: "rx-levs", style: `--today:${X(b0)}px;--bar:${X(85)}px` },
-        GROUPS.map(([g, title]) => {
+        (paired ? GROUPS : ONE_RUN_GROUPS).map(([g, title]) => {
           const list = fixes.filter((f) => f._group === g);
           if (!list.length) return null;
           return h("div", { class: "rx-group" }, h("strong", { class: `rx-group__title g-${g}`, text: title }), list.map(row),
             g === "helps" && best ? h("p", { class: "rx-small rx-best" }, "Best within the unit’s control: ", h("strong", { text: changeName(best, cfg).name }), ` (${Math.round(best._rate)}%).`) : null);
         })),
-      margins.length ? h("div", { class: "rx-take" },
+      margins.length && b0 < BAR * 100 ? h("div", { class: "rx-take" },
         h("strong", { text: "To reach 85% by changing one rate" }),
         h("ul", {},
-          one.map((m) => h("li", {}, `${m.label}: `, h("strong", { class: "num", text: pct(m.current, 1) }), " down to ", h("strong", { class: "num", text: pct(m.value, 1) }), ".")),
+          one.map((m) => m.input === "fix_speed"
+            ? h("li", {}, "Fix rates: ", h("strong", { class: "num", text: `${Math.round(m.value * 100)}%` }), " of today’s speed.")
+            : h("li", {}, `${m.label}: `, h("strong", { class: "num", text: pct(m.current, 1) }), m.value > m.current ? " up to " : " down to ", h("strong", { class: "num", text: pct(m.value, 1) }), ".")),
           none.length ? h("li", { text: `${none.map(label).join(", ").replace(/, ([^,]*)$/, " or $1")} rates: none.`.replace(/^./, (c) => c.toUpperCase()) }) : null,
           h("li", { text: "What works: an aircraft ready to cover a loss." }))) : null);
   }
@@ -437,7 +441,7 @@
     const testCard = h("section", { class: "card rx-sec" },
       h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
-      h("p", { class: "rx-muted", text: "Runs each change on the same draws as your run, one seed each. Takes a minute or two in this browser." }),
+      h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
     target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, howSure(p)));
   }

@@ -1,6 +1,6 @@
 {
   "schema": "tps-core/1",
-  "name": "Synthetic 2-go unit",
+  "name": "Larger 2-go unit (18 PAI)",
   "notes": "SYNTHETIC VALUES ONLY. Replace every number with your unit's data, and keep real data out of the public repo.",
   "inventory": {
     "pai": 18
