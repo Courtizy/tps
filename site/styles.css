@@ -886,3 +886,12 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 @media (max-width: 860px) { .rx-hint { display: none; } }
 .rx-daypanel span { text-align: left; }
 .rx-lev__more { position: relative; z-index: 1; background: var(--panel); }
+
+/* Tabs sit in the header, on the right after Live (as on Delta Readiness); on phones they are the bottom bar. */
+@media (min-width: 721px) {
+  .brand-header__inner .app-tabs { position: static; border: 0; background: transparent; flex: 0 0 auto; }
+  .brand-header__inner .app-tabs__inner { padding: 0; max-width: none; margin: 0; }
+  .brand-header__inner .app-status { margin-left: auto; }
+  .rx-side { top: 16px; }
+  .method-nav { top: 16px; }
+}
