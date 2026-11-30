@@ -8,11 +8,10 @@ did, the story in plain words, and the chain of events behind a failure.
 """
 from __future__ import annotations
 
-from random import Random
 from typing import Any
 
 from tps.L1_engine import reference
-from tps.L1_engine.engine import compile_plan, coverage_by_day, run_compiled_week
+from tps.L1_engine.engine import compile_plan, coverage_by_day, run_compiled_week, week_rng
 from tps.L2_metrics.metrics import score_week
 from tps.L0_inputs.schemas import clock_hours, day_starts, launch_clock, load_scenario, military
 
@@ -65,14 +64,9 @@ def replay(config: dict[str, Any], seed: int, week_index: int) -> dict[str, Any]
     if not 0 <= week_index < MAX_REPLAY_WEEK:
         raise ValueError(f"week must be between 1 and {MAX_REPLAY_WEEK:,}")
     plan = compile_plan(scenario)
-    rng = Random(seed)
-    for _ in range(week_index):
-        run_compiled_week(plan, rng)
-    state = rng.getstate()
-    fast = run_compiled_week(plan, rng)
-    rng.setstate(state)
+    fast = run_compiled_week(plan, week_rng(seed, week_index))   # each week has its own stream [A-6]
     log: list[dict[str, Any]] = []
-    days, week = reference.run_week(scenario, rng, log)
+    days, week = reference.run_week(scenario, week_rng(seed, week_index), log)
     rules = scenario.rules
     all_days = rules.all_days
     score = score_week(days, week, rules.flying_days)

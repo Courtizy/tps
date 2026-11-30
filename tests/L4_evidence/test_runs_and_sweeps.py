@@ -109,3 +109,29 @@ def test_success_share_matches_the_full_run():
     from tps.L4_evidence.runs import success_share
     for seed in (1, 7):
         assert success_share(example(), 400, seed) == run_plan(example(), 400, seed)["metrics"]["probability_success"]
+
+
+# [A-6]
+def test_a_change_leaves_other_weeks_draws_alone():
+    from tps.L1_engine.engine import compile_plan, run_compiled_week, week_rng
+    from tps.L0_inputs.schemas import load_scenario
+    from tps.L3_levers.sweep import apply_patch
+    from tps.L4_evidence.runs import simulate
+    config = example()
+    # Each week of a run is exactly that week's own stream, whatever came before it.
+    weeks, _ = simulate(config, 40, 7)
+    plan = compile_plan(load_scenario(config))
+    assert all(weeks[i] == run_compiled_week(plan, week_rng(7, i)) for i in (0, 17, 39))
+    # A small change moves only the weeks it really changes: the share of weeks whose outcome
+    # differs stays close to the net change, instead of the ~40% two unrelated runs would give.
+    from tps.L2_metrics.metrics import score_week
+    changed = apply_patch(config, {"schedule": {"Mon": {"spares": 2}}})
+
+    def outcome(cfg):
+        weeks, scenario = simulate(cfg, 2000, 7)
+        return [score_week(d, w, scenario.rules.flying_days)["succeeds"] for d, w in weeks]
+    base, other = outcome(config), outcome(changed)
+    differ = sum(x != y for x, y in zip(base, other)) / 2000
+    net = abs(sum(other) - sum(base)) / 2000
+    assert differ <= net + 0.05, (differ, net)
+    assert week_rng(7, 1).random() != week_rng(8, 1).random() and week_rng(7, 1).random() != week_rng(7, 2).random()

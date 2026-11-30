@@ -257,6 +257,17 @@ def compile_plan(scenario: Scenario) -> _Plan:
     )
 
 
+# [A-6]
+def week_rng(seed: int, week: int) -> Random:
+    """The random stream for week `week` (0-based) of a run on `seed`.
+
+    Each week draws from its own stream, so a change that alters how many draws one week makes
+    leaves every other week's draws untouched. The plan and a changed plan then meet the same
+    luck week by week (common random numbers), and replaying week k needs no earlier weeks.
+    """
+    return Random((int(seed) << 20) | int(week))
+
+
 # [A-3] [A-5]
 def run_compiled_week(plan: _Plan, rng: Random) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Simulate one week from a compiled plan. Returns (day rows, week values)."""

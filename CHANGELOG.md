@@ -2,6 +2,12 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.15.0] - 2026-11-30
+- **Each simulated week has its own random stream (A-6).** Before, one stream ran through the whole run, so a change that altered one week's draws put the plan and the changed plan out of step within 10 to 20 weeks, and "the same draws" stopped being true. Now week *i* on seed *s* always draws the same luck, whatever the change. On the 2-Go Unit, the plan and "+1 spare on Monday" now agree on 91% of weeks (93% is the most possible) instead of 60%, and the spread of a change across seeds falls by a third to a half. The six-seed intervals on Results are about half as wide.
+- Published numbers shift within their old ranges: the 2-Go Unit example holds 25.5% of weeks (was 26.2%, six-seed range 24.9 to 26.2%); 1 spare a day 80.0% (was 80.3%). Golden outputs were re-captured for this change.
+- Replaying week *k* runs that week alone instead of every week before it. Run records from earlier versions no longer verify or replay exactly, and verification says the model version differs.
+- Spare changes stay within commit; the private front door copies every site file; the export runs in parallel and takes about 2 minutes; wording and layout fixes from the team review.
+
 ## [0.14.0] - 2026-11-30
 - **New example, the 2-Go Unit,** built from the original TPS defaults (synthetic values): 12 aircraft, MC 75% (9 ready Monday), a 5/2, 4/2, 4/2, 3/2, 2/0 week with 24 sorties required and no spares scheduled. 95% of sorties fly, yet only about 26% of weeks fly every planned sortie. The site now opens on it, at 10,000 weeks.
 - **Losses covered by** now offers 10% and 20% spares beside scheduled spares and 2407 adds. On this week both round up to 1 spare a day, so they give the same result.

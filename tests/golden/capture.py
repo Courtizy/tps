@@ -6,7 +6,6 @@ JSON field never moves it. Only a change to the simulation itself does.
 """
 import hashlib
 import json
-import random
 import sys
 from pathlib import Path
 
@@ -18,11 +17,11 @@ WEEKS = 300
 
 def engine_digest(config: dict, seed: int, weeks: int = WEEKS) -> str:
     from tps.L0_inputs.schemas import load_scenario
-    from tps.L1_engine.engine import compile_plan, run_compiled_week
-    plan, rng = compile_plan(load_scenario(config)), random.Random(seed)
+    from tps.L1_engine.engine import compile_plan, run_compiled_week, week_rng
+    plan = compile_plan(load_scenario(config))
     h = hashlib.sha256()
-    for _ in range(weeks):
-        h.update(json.dumps(run_compiled_week(plan, rng), sort_keys=True, default=str).encode())
+    for i in range(weeks):   # each week on its own stream, as runs draw them [A-6]
+        h.update(json.dumps(run_compiled_week(plan, week_rng(seed, i)), sort_keys=True, default=str).encode())
     return h.hexdigest()
 
 

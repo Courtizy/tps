@@ -12,7 +12,7 @@ from random import Random, SystemRandom
 from typing import Any
 
 from tps import _build
-from tps.L1_engine.engine import compile_plan, run_compiled_week
+from tps.L1_engine.engine import compile_plan, run_compiled_week, week_rng
 from tps.L2_metrics.metrics import score_week, summarize
 from tps.L1_engine.replay import pick_weeks
 from tps.L0_inputs.schemas import fingerprint, load_scenario, plan_warnings
@@ -24,7 +24,7 @@ EXAMPLE_FIELDS = (
     "covered_ground_abort", "mc_aircraft_for_flying", "available_eod", "aircraft_required",
     "adds_2407", "spares_used", "repeat_recur_events", "planned_by_go", "flown_by_go",
 )
-MAX_ITERATIONS = 200_000
+MAX_ITERATIONS = 200_000   # below 2**20, so week_rng streams never overlap between seeds [A-6]
 
 
 def new_seed() -> int:
@@ -40,8 +40,7 @@ def is_deterministic(scenario) -> bool:
 def simulate(config: dict[str, Any], iterations: int, seed: int) -> tuple[list, Any]:
     scenario = load_scenario(config)
     plan = compile_plan(scenario)
-    rng = Random(seed)
-    return [run_compiled_week(plan, rng) for _ in range(iterations)], scenario
+    return [run_compiled_week(plan, week_rng(seed, i)) for i in range(iterations)], scenario   # [A-6]
 
 
 # [A-1]
