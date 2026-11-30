@@ -563,12 +563,25 @@
     host.replaceChildren(p ? briefSheet(p) : "");
     document.body.classList.toggle("print-brief", !!p);
   }
-  let staged = null;
-  window.addEventListener("beforeprint", () => { stageBrief(staged || briefTarget()); staged = null; });
+  window.addEventListener("beforeprint", () => stageBrief(briefTarget()));
+  // The button prints the brief from its own small frame, so the browser's print preview lays out
+  // one page instead of the whole app (Chrome and Edge re-render the preview on every setting change).
+  let frame = null;
   function printBrief(p) {
-    staged = p;
-    stageBrief(p);
-    window.print();
+    stageBrief(p);   // Ctrl+P afterwards still gives the brief
+    if (frame) frame.remove();
+    const links = [...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => `<link rel="stylesheet" href="${l.href}">`).join("");
+    frame = h("iframe", { title: "Decision brief for printing", "aria-hidden": "true", tabindex: "-1",
+      style: "position:fixed;left:-10000px;top:0;width:8.5in;height:11in;border:0;visibility:hidden" });
+    frame.srcdoc = `<!doctype html><html lang="en" data-app="tps" data-theme="light"><head><meta charset="utf-8"><title>Decision brief</title>${links}</head>` +
+      `<body class="print-brief"><div id="tps-brief-print">${briefSheet(p).outerHTML}</div></body></html>`;
+    frame.addEventListener("load", async () => {
+      const win = frame.contentWindow;
+      try { await win.document.fonts.ready; } catch { /* print with fallback fonts */ }
+      win.focus();
+      win.print();
+    }, { once: true });
+    document.body.append(frame);
   }
 
   /* ------------------------------------------------------------ 5 · how sure */
