@@ -67,7 +67,7 @@ class PythonWorker {
   // The worker (and Pyodide with it) starts on the first request, so pages that never run the model never download it.
   get worker() {
     if (this._worker) return this._worker;
-    this._worker = new Worker("worker.js?v=test");
+    this._worker = new Worker("worker.js");
     this._worker.onmessage = (event) => {
       const { id, ok, result, error } = event.data;
       const job = this.pending.get(id);
