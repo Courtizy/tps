@@ -1,12 +1,8 @@
 /* Overview, Results and Method: these pages only display JSON written by scripts/export_site.py.
-   No model math here. Run ▸ (#run) loads the planner, which runs the engine itself. */
+   No model math here. The Planner (#planner, or #run) loads the model, which runs the engine itself. */
 (() => {
   const REPO = "https://github.com/Courtizy/tps";
-  const NS = "http://www.w3.org/2000/svg";
   const pct = (v, d = 0) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)}%`);
-  const num = (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
-  const DAY_NAMES = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", "Next Mon": "next Monday" };
-  const STATUS_ICON = { good: "✓", warning: "!", critical: "✕" };
 
   function h(tag, attrs = {}, ...kids) {
     const node = document.createElement(tag);
@@ -19,13 +15,7 @@
     for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
     return node;
   }
-  function s(tag, attrs = {}, ...kids) {
-    const node = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-    for (const kid of kids.flat(Infinity)) if (kid) node.append(kid);
-    return node;
-  }
-  const statusChip = (level, label) => h("span", { class: `status status--${level}` }, label);
+
 
   const state = { index: null, preset: null, changelog: [], pick: { unit: null, scenario: "baseline", recovery: "spares" } };
 
@@ -41,79 +31,164 @@
   }
 
   /* ---------------------------------------------------------------- Overview */
+  // The Overview and the worked case always describe the example the site opens on, whatever Results shows.
+  function caseNumbers() {
+    const home = state.home, m = home.record.metrics, k = home.kpis;
+    const fixes = ((home.insights || {}).fixes || []);
+    const fix = (label) => fixes.find((f) => f.label === label);
+    const gain = (f) => (f ? (f.paired ? f.paired.mean : (f.record.metrics.probability_success - m.probability_success) * 100) : null);
+    const s10 = state.spares10 && state.spares10.kpis.weeks_meeting_every_requirement;
+    const s20 = state.spares20 && state.spares20.kpis.weeks_meeting_every_requirement;
+    const both = state.spares10 && ((state.spares10.insights || {}).fixes || []).find((f) => f.label === "Allow 2407 adds");
+    return {
+      home, m, k, share: k.weeks_meeting_every_requirement, flown: k.sortie_compliance,
+      meetsRequired: m.components.meets_required_sorties, required: m.plan.required_sorties,
+      abortShare: ((m.causes.all_weeks || {}).shares || {}).lost_abort_uncovered || 0,
+      adds: gain(fix("Allow 2407 adds")), s10, s20,
+      bothShare: both ? both.record.metrics.probability_success : null,
+      mon: m.daily.Mon, monMissYear: Math.round(52 * m.daily.Mon.share_missing_schedule),
+    };
+  }
+  const inN = (share) => Math.round(share * 100);
+  const frame = (url, img, alt, cls = "") => h("figure", { class: `lp-frame ${cls}` },
+    h("div", { class: "lp-frame__bar", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("span", { class: "num", text: url })),
+    h("img", { src: img, alt, loading: "lazy", width: 1280, height: 800 }));
+  const phone = (img, alt, step, line) => h("figure", { class: "lp-phone" },
+    h("img", { src: img, alt, loading: "lazy", width: 390, height: 844 }),
+    h("figcaption", {}, h("strong", { text: step }), h("span", { text: line })));
+
+  function tryExample() { window.tpsPendingConfig = { config: state.home.record.config, result: state.home.kpis.weeks_meeting_every_requirement }; }
+
   function renderOverview() {
-    const p = state.preset, k = p.kpis, sim = p.simulation;
-    const binding = p.binding.day === "Next Mon"
-      ? "recovery by next Monday"
-      : `${DAY_NAMES[p.binding.day] || p.binding.day}: every planned sortie flown`;
-    $page("overview").replaceChildren(
-      h("section", { class: "ov-hero" },
-        h("p", { class: "eyebrow ov-eyebrow", text: "01 · Operations" }),
-        h("h2", { class: "ov-headline", text: "A turn pattern that works on average can still fail most weeks." }),
-        h("div", { class: "card ov-answer" },
-          h("p", { class: "eyebrow", text: `Headline · ${p.unit_name}, ${p.scenario_label.toLowerCase()}` }),
-          h("p", { class: "ov-big num", text: pct(k.weeks_meeting_every_requirement) }),
-          h("p", { text: "of simulated weeks meet every requirement" }),
-          h("p", { class: "note", text: `${sim.runs_used.toLocaleString()} runs · seed ${sim.seed} · synthetic inputs` }),
-          h("p", {}, statusChip(p.binding.p_day_met >= 0.98 ? "good" : p.binding.p_day_met >= 0.9 ? "warning" : "critical",
-            `Binding constraint: ${binding} (${pct(p.binding.p_day_met)})`))),
-        h("p", { class: "ov-lead", text: "The model runs the same week thousands of times with random breaks and repairs, then reports how often the pattern holds: sorties flown, aircraft available, and how fast the fleet recovers." }),
-        h("div", { class: "button-row ov-actions" },
-          h("a", { class: "button primary", href: "#results", text: "See results" }),
-          h("button", { type: "button", class: "button secondary no-print", "data-tour": "results", text: "Take the 60-second tour" }),
-          h("a", { class: "button secondary", href: "#method", text: "How it works" }))),
-      h("section", { class: "ov-steps" },
-        h("h3", { text: "How it works" }),
-        h("ol", { class: "steps" },
-          h("li", {}, h("span", { class: "step-n num", text: "01" }), h("strong", { text: "Set the week" }), h("p", { text: "A weekly turn pattern, the unit's rates, spares and commit, and how losses are recovered." })),
-          h("li", {}, h("span", { class: "step-n num", text: "02" }), h("strong", { text: "Run it thousands of times" }), h("p", { text: "Random breaks, aborts and fix times each run, seeded so results repeat exactly." })),
-          h("li", {}, h("span", { class: "step-n num", text: "03" }), h("strong", { text: "Score every week" }), h("p", { text: "A week passes only if every planned sortie flies, the weekly requirement is met, and enough aircraft are ready next Monday." })))),
-      h("section", { class: "ov-two" },
-        h("div", { class: "card" }, h("h3", { text: "What it can't tell you" }),
-          h("p", { text: "Inputs are public or synthetic, so results show the method, not any unit's readiness. Breaks are drawn independently; real fleets have correlated failures. Parts supply and manpower limits aren't modeled yet." })),
+    const c = caseNumbers(), p = c.home;
+    const weeksIn = Math.max(1, Math.round(1 / Math.max(c.share, 0.01)));
+    $page("overview").replaceChildren(h("div", { class: "lp" },
+      h("section", { class: "lp-hero" },
+        h("h2", { class: "lp-title", text: "Will this flying schedule hold, week after week?" }),
+        h("p", { class: "lp-lead", text: "Enter a unit’s weekly turn pattern and its break, abort and fix rates. TPS plays the week out thousands of times, launch by launch, and shows how often every requirement holds, which day slips, and which changes reliably help." }),
+        h("div", { class: "button-row" },
+          h("a", { class: "button primary", href: "#planner", onclick: tryExample, text: `Try it with the ${p.unit_name}` }),
+          h("a", { class: "button secondary", href: "#results", text: "See the result" }),
+          h("button", { type: "button", class: "button secondary no-print", "data-tour": "results", text: "Take the tour" }),
+          h("a", { class: "button secondary", href: REPO, text: "View the code ↗" })),
+        h("p", { class: "lp-by" }, "Built by ", h("strong", { text: "Jason C. Courtoy" }), ", USAF maintenance officer who built and analyzed flying schedules · Python, Monte Carlo, runs in your browser")),
+
+      h("section", { class: "lp-found card" },
+        h("span", { class: "rx-step", text: "WHAT IT FOUND · EXAMPLE DATA" }),
+        h("h3", { class: "lp-h", text: `${pct(c.flown)} of sorties fly. Only 1 week in ${weeksIn} flies as published.` }),
+        h("p", { class: "lp-muted", text: `The ${p.unit_name} flies its ${c.required} required sorties in ${inN(c.meetsRequired)} weeks of 100, but with no spares scheduled, one ground abort costs a sortie.` +
+          (c.s10 ? ` 1 spare a day lifts it to ${inN(c.s10)}${c.s20 !== null && Math.abs(c.s20 - c.s10) < 0.0005 ? "; 10% and 20% spares turn out identical" : ""}` : "") +
+          (c.adds !== null && c.share + c.adds / 100 >= 0.85 ? "; only 2407 adds clear the bar." : ".") }),
+        h("a", { href: "#case", text: "Read the case (4 min) →" })),
+
+      h("section", { class: "lp-feature lp-feature--wide" },
+        frame("courtizy.github.io/tps/#results", "img/results.png", `The Results screen for the ${p.unit_name}: ${pct(c.share, 1)} of simulated weeks meet every requirement.`),
+        h("p", { class: "lp-cap", text: `The results screen, exactly as the app shows it. Example: ${p.unit_name}.` })),
+
+      h("section", { class: "lp-feature" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "WHY WEEKS FAIL" }),
+          h("h3", { class: "lp-h", text: "See the day that slips, and why." }),
+          h("p", { class: "lp-muted", text: `Each day shows the jets it starts with against what it needs. Monday starts with ${c.mon.ready_p50} jets to fly ${c.mon.aircraft_needed}, yet misses ${c.monMissYear} weeks a year. Every lost sortie gets a cause from the same list on every run, each pointing to the changes that act on it, plus how often spares were used.` })),
+        frame("courtizy.github.io/tps/#results", "img/why.png", "Why weeks fail: jets ready each day against what the day needs, and lost sorties by cause.")),
+
+      h("section", { class: "lp-feature lp-feature--flip" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "WHAT TO CHANGE" }),
+          h("h3", { class: "lp-h", text: "Know which fixes help every time." }),
+          h("p", { class: "lp-muted", text: "Each change is tested on the same simulated weeks, then on five more seeds. See how far it moves the plan toward 85%, how sure that is, and what it risks." })),
+        frame("courtizy.github.io/tps/#results", "img/change.png", "What to change: each change as a dot against today’s rate and the 85% bar, grouped by whether it clearly helps.")),
+
+      h("section", { class: "lp-feature" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "PLAN IT YOURSELF" }),
+          h("h3", { class: "lp-h", text: "Four steps. Run on the last one." }),
+          h("p", { class: "lp-muted", text: "Unit, week, rates and fixes, covering losses. The model loads while you type, runs 10,000 weeks in seconds, and nothing you enter leaves the browser." })),
+        frame("courtizy.github.io/tps/#planner", "img/planner.png", "The Planner on step 2, the week: sorties per go for each day.")),
+
+      h("section", { class: "lp-feature lp-feature--flip" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "EDIT AND RERUN" }),
+          h("h3", { class: "lp-h", text: "Your plan on the left, the answer on the right." }),
+          h("p", { class: "lp-muted", text: c.s10 ? `Add 1 spare a day and rerun the same week: ${pct(c.share, 1)} becomes ${pct(c.s10, 1)}. Change any step and the old result is marked out of date until you rerun.` : "Change any step and the old result is marked out of date until you rerun." })),
+        frame("courtizy.github.io/tps/#planner", "img/run.png", "The Planner with a run beside the plan.")),
+
+      h("section", { class: "lp-also" },
+        h("h3", { class: "lp-h", text: "Also in the app" }),
+        h("div", { class: "lp-cards" },
+          h("div", { class: "card" }, h("strong", { text: "Watch any week" }), h("p", { class: "lp-muted", text: "Replay one simulated week launch by launch, with why it failed." })),
+          h("div", { class: "card" }, h("strong", { text: "Find a better pattern" }), h("p", { class: "lp-muted", text: "Search standard turn-pattern shapes for the most sorties the fleet sustains." })),
+          h("div", { class: "card" }, h("strong", { text: "A record of every run" }), h("p", { class: "lp-muted", text: "Seed, build and inputs on every result, and a run file you can download." }))),
+        h("p", { class: "lp-muted lp-small", text: "These live under Analyst tools on Results and the Planner." })),
+
+      h("section", { class: "lp-phone-row" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "ON YOUR PHONE" }),
+          h("h3", { class: "lp-h", text: "The same app, in your phone’s browser." }),
+          h("p", { class: "lp-muted", text: "Open the same address on a phone. Nothing to install. All four steps are sized for touch, and your inputs stay on the phone." })),
+        h("div", { class: "lp-phones" },
+          phone("img/p-read.png", "Phone: the example result.", "1 · Read", `the example: ${pct(c.share, 1)}`),
+          phone("img/p-plan.png", "Phone: the Planner, covering losses with spares.", "2 · Plan", "add 1 spare a day"),
+          phone("img/p-run.png", "Phone: the run beside the plan.", "3 · Run", c.s10 ? `same week: ${pct(c.s10, 1)}` : "same week"))),
+
+      h("section", { class: "lp-three" },
+        h("div", { class: "card" }, h("h3", { text: "How it works" }),
+          h("ol", { class: "lp-list" },
+            h("li", { text: "Set the week and the unit’s rates." }),
+            h("li", { text: "Play it thousands of times, every launch able to abort, break and wait for a fix." }),
+            h("li", { text: "A week passes only if the weekly total, every day’s schedule and next Monday’s aircraft all hold." }))),
+        h("div", { class: "card" }, h("h3", { text: "What it can’t tell you" }),
+          h("p", { text: "Any real unit’s readiness: the inputs are example values and it hasn’t been checked against real weeks. Breaks are drawn independently. Parts and manpower sit inside the fix rates." })),
         h("div", { class: "card" }, h("h3", { text: "Built on" }),
-          h("p", { text: "A Python Monte Carlo engine with no outside dependencies. These pages show results it precomputed from synthetic inputs; Run ▸ runs the same engine in your browser." }),
-          h("p", {}, h("a", { href: REPO, text: "Code on GitHub" }), " · ", h("a", { href: `${REPO}/blob/main/docs/MODEL_LOGIC.md`, text: "Model logic" })))),
-    );
+          h("p", { text: "Standard-library Python, run in your browser with Pyodide; every rule traced to code and a test. Your inputs never leave the browser." }),
+          h("a", { href: "#method", text: "How the numbers are built →" }))),
+      h("p", { class: "lp-muted lp-small lp-build num", text: `build ${String(p.commit).slice(0, 7)} · model ${p.model_version}` })));
+  }
+
+  function workedCase() {
+    const c = caseNumbers(), p = c.home, inp = p.simulation.inputs;
+    const daily = p.record.metrics.daily, goes = inp.goes_per_day || 2;
+    const week = (p.record.config.rules.flying_days || Object.keys(daily)).filter((d) => daily[d])
+      .map((d) => daily[d].planned_by_go.slice(0, goes).join("/")).join(", ");
+    const sh = (v) => `${inN(v)} weeks in 100`;
+    return [
+      h("p", { class: "rx-step", text: "WORKED CASE · 4 MINUTE READ" }),
+      h("h3", { class: "lp-h", text: `The unit made its numbers. It flew the published schedule 1 week in ${Math.max(1, Math.round(1 / Math.max(c.share, 0.01)))}.` }),
+      h("p", { class: "lp-muted lp-small num", text: `Example data · ${p.unit_name} · no spares scheduled · ${p.simulation.runs_used.toLocaleString("en-US")} weeks · seed ${p.simulation.seed} · build ${String(p.commit).slice(0, 7)}` }),
+      h("h4", { text: "1 · The question" }),
+      h("p", { text: `Can ${inp.pai} aircraft (PAI), ${c.mon.ready_p50} of them ready on Monday at a ${pct(inp.mc_rate)} MC rate, fly ${inp.weekly_sorties} sorties across a ${week} week against a requirement of ${inp.required_sorties}, and be ready to do it again next Monday? (5/2 means 5 sorties on the first go and 2 on the second.)` }),
+      h("p", {}, h("strong", { text: "Approach. " }), `One simulated week launches every scheduled sortie, draws breaks (${pct(inp.break_rate, 1)}), ground aborts (${pct(inp.ground_abort_rate, 1)}, a prepared jet that can’t take off) and repair times, covers losses where the plan allows, then checks every requirement. TPS ran that week ${p.simulation.runs_used.toLocaleString("en-US")} times. The seed is the starting number for the random draws, so anyone can rerun the same weeks.`),
+      h("div", { class: "lp-stats" },
+        h("div", {}, h("strong", { class: "num", text: pct(c.flown) }), h("span", { text: "of planned sorties fly, on average" })),
+        h("div", {}, h("strong", { class: "num", text: pct(c.meetsRequired) }), h("span", { text: `of weeks meet the ${c.required}-sortie requirement` })),
+        h("div", {}, h("strong", { class: "num", text: pct(c.share) }), h("span", { text: "of weeks fly the schedule as published and recover by next Monday" }))),
+      h("h4", { text: "2 · What the numbers showed" }),
+      h("p", { text: `By the usual yardsticks this unit looks fine: ${inN(c.flown)} of every 100 sorties fly, and it flies its ${c.required} required sorties in ${sh(c.meetsRequired)}. But in ${sh(1 - p.record.metrics.components.every_day_flown)}, at least one day comes up short of the schedule it published. The jets are there: Monday starts with ${c.mon.ready_p50} ready to fly ${c.mon.aircraft_needed}. The plan schedules no spares, so when a prepared jet ground aborts, nothing covers it and the sortie is lost. Ground aborts with no spare cause ${pct(c.abortShare)} of lost sorties.` }),
+      h("h4", { text: "3 · The comparison" }),
+      h("p", { text: "Three ways to cover a lost sortie, on the same random draws:" }),
+      h("ul", {},
+        c.adds !== null ? h("li", {}, h("strong", { text: "Allow 2407 adds: " }), `${inN(c.share + c.adds / 100)} weeks in 100 (${c.adds >= 0 ? "+" : ""}${c.adds.toFixed(1)} points, averaged over 6 seeds). An unplanned jet is added when one is lost; it needs ops and maintenance approval and counts as a deviation.`) : null,
+        c.s10 ? h("li", {}, h("strong", { text: "Spares at 10%: " }), `${sh(c.s10)}, still below the bar.`) : null,
+        c.s20 ? h("li", {}, h("strong", { text: "Spares at 20%: " }), Math.abs(c.s20 - c.s10) < 0.0005 ? `exactly the same, ${sh(c.s20)}.` : `${sh(c.s20)}.`) : null),
+      c.s10 && c.s20 && Math.abs(c.s20 - c.s10) < 0.0005 ? [
+        h("h4", { text: "4 · The surprise" }),
+        h("p", { text: "10% and 20% spares gave identical results. Spares round up from each day’s first go, and on this week both work out to exactly 1 spare a day. Most units cap spares at 20%, so the most a unit would schedule here is the same 1 spare a day that 10% already gives. Planners set spares as a percentage; the fleet gets whole jets." })] : null,
+      h("h4", { text: "5 · The assumption that matters most" }),
+      h("p", { text: "Breaks and aborts here vary from week to week, as real ones do, so some weeks have no aborts at all. If they came in fixed weekly counts instead, almost every week would have an abort and the rate would fall to a few percent. That gap is far larger than the simulation’s own uncertainty: more runs wouldn’t change the answer, better inputs would. The model counts maintenance losses only; weather, ops and supply cancels would push the real sortie rate lower." }),
+      h("h4", { text: "6 · What the evidence supports" }),
+      h("p", { text: "The method and its sensitivities, on example inputs. The readable and fast engines agree exactly, and every rule is traced to a test. It has not been checked against a real unit’s history." }),
+      h("h4", { text: "7 · What I’d tell the scheduler" }),
+      h("ul", {},
+        c.s10 ? h("li", { text: `Now: schedule 1 spare a day. It lifts the plan from ${inN(c.share)} to ${inN(c.s10)} weeks in 100, and 10% is enough.` }) : null,
+        h("li", { text: `To clear the bar: get standing approval to use 2407 adds when an abort has no spare to cover it.${c.bothShare ? ` With 1 spare a day, that reaches ${inN(c.bothShare)}.` : ""}` }),
+        c.s20 && c.s10 && Math.abs(c.s20 - c.s10) < 0.0005 ? h("li", { text: "Don’t raise spares from 10% to 20% expecting more. On this week they give the same 1 a day." }) : null,
+        h("li", { text: `Report schedule effectiveness by day, not just the weekly total. The weekly total hides ${inN(1 - c.share)} failed weeks in 100.` })),
+      h("div", { class: "button-row" },
+        h("a", { class: "button primary", href: "#results", text: "See the result" }),
+        h("a", { class: "button secondary", href: "#planner", onclick: tryExample, text: `Try it with the ${p.unit_name}` }))];
   }
 
   /* ---------------------------------------------------------------- Results */
-  function chooser(label, key, options) {
-    return h("div", { class: "chooser" },
-      h("p", { class: "eyebrow", text: label }),
-      h("div", { class: "chips", role: "group", "aria-label": label },
-        options.map((o) => h("button", { type: "button", "aria-pressed": String(state.pick[key] === o.id), title: o.note || "",
-          onclick: async () => { state.pick[key] = o.id; await loadPreset(); renderResults(); } }, o.label || o.name))));
-  }
-
-  function availabilityChart(days) {
-    const W = 640, H = 260, left = 40, right = 12, top = 16, bottom = 34;
-    const yMax = Math.max(4, Math.ceil(Math.max(...days.map((d) => Math.max(d.available_p90, d.needed))) + 1));
-    const step = (W - left - right) / days.length;
-    const x = (i) => left + step * (i + 0.5);
-    const y = (v) => top + (H - top - bottom) * (1 - v / yMax);
-    const ticks = [];
-    for (let v = 0; v <= yMax; v += yMax > 12 ? 2 : 1) ticks.push(v);
-    const bar = step * 0.42;
-    return h("figure", { class: "chart" },
-      s("svg", { viewBox: `0 0 ${W} ${H}`, class: "res-chart", role: "img",
-        "aria-label": `Aircraft available against the requirement for each day. ${days.map((d) => `${d.day}: median ${num(d.available_p50)} available, ${d.needed} needed`).join("; ")}.` },
-        ticks.map((v) => s("g", {},
-          s("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), class: "grid-line" }),
-          s("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "axis-text" }, document.createTextNode(String(v))))),
-        days.map((d, i) => s("g", {},
-          s("rect", { x: x(i) - bar / 2, y: y(d.available_p50), width: bar, height: Math.max(0, y(0) - y(d.available_p50)), class: "res-bar" }),
-          s("line", { x1: x(i), x2: x(i), y1: y(d.available_p10), y2: y(d.available_p90), class: "res-range" }),
-          s("line", { x1: x(i) - 6, x2: x(i) + 6, y1: y(d.available_p10), y2: y(d.available_p10), class: "res-range" }),
-          s("line", { x1: x(i) - 6, x2: x(i) + 6, y1: y(d.available_p90), y2: y(d.available_p90), class: "res-range" }),
-          s("line", { x1: x(i) - step * 0.45, x2: x(i) + step * 0.45, y1: y(d.needed), y2: y(d.needed), class: "res-need" }),
-          s("text", { x: x(i), y: H - 12, "text-anchor": "middle", class: "day-text" }, document.createTextNode(d.day))))),
-      h("figcaption", { class: "legend" },
-        h("span", {}, h("span", { class: "key key-bar" }), "Median available"),
-        h("span", {}, h("span", { class: "key key-range" }), "10–90% range"),
-        h("span", {}, h("span", { class: "key key-need" }), "Required (first go + spares; next Monday: recovery target)")));
-  }
-
   // The Results page uses the planner's own results view, fed the preset the engine precomputed.
   const resultHome = { node: null, parent: null, next: null };
   function mountResult(target) {
@@ -123,29 +198,29 @@
   }
 
   function renderResults() {
-    const p = state.preset, sim = p.simulation, idx = state.index;
-    mountResult(null);   // take the shared results view out before rebuilding this page, or it goes with it
+    const p = state.preset;
     $page("results").replaceChildren(
-      h("div", { id: "res-chooser", class: "res-bar-top" },
-        chooser("Unit", "unit", idx.units),
-        chooser("Scenario", "scenario", idx.scenarios),
-        chooser("Recovery model", "recovery", idx.recovery),
-        h("div", {},
-          h("p", { class: "note precomputed-note", text: `${p.scenario_note} ${p.recovery_note}` }),
-          h("p", { class: "note precomputed-note", text: `Precomputed by the engine from synthetic inputs · ${sim.runs_used.toLocaleString()} runs · seed ${sim.seed} · ${new Date(p.generated_at).toLocaleDateString()}` }),
-          h("p", { class: "note precomputed-note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" }), " · change anything in ", h("a", { href: "#run", text: "Run ▸" })))),
-      h("div", { id: "res-mount" }));
-    if (!$page("results").hidden) showPreset();
+      h("div", { id: "rx-mount" }),
+      h("details", { id: "rx-advanced", class: "card rx-advanced no-print",
+        ontoggle: (e) => { if (e.target.open) showPreset(); } },
+        h("summary", {}, h("strong", { text: "Analyst tools" }),
+          h("span", { class: "note", text: " · all the numbers, watch a week, pattern search, SUTE, seasons and run records" })),
+        h("p", { class: "note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" })),
+        h("div", { id: "res-mount" })));
+    window.TPSResults.render(document.getElementById("rx-mount"), p, state.index, state.pick,
+      async (changes) => { Object.assign(state.pick, changes); await loadPreset(); renderResults(); });
   }
 
   function showPreset() {
+    const adv = document.getElementById("rx-advanced");
+    if (!adv || !adv.open) return;   // the older full view only builds when Advanced is opened
     mountResult(document.getElementById("res-mount"));
     if (window.showPrecomputed) window.showPrecomputed(state.preset.record, state.preset.insights);
   }
 
   /* ---------------------------------------------------------------- Method */
   function renderMethod() {
-    const p = state.preset, inp = p.simulation.inputs;
+    const p = state.home, inp = p.simulation.inputs;
     const sections = [
       ["problem", "Problem", [h("p", { text: "Turn patterns are usually checked against average rates, and averages hide how often a week fails. This model answers one question: for a given weekly pattern, how likely is it to hold?" })]],
       ["inputs", "Inputs and sources", [
@@ -164,6 +239,7 @@
           h("li", {}, h("strong", { text: "Recover" }), h("p", { text: "Scheduled spares cover losses. Under fleet flex, idle mission-capable aircraft can also step in. Repairs finish within each fix window." })),
           h("li", {}, h("strong", { text: "Score" }), h("p", { text: "A week passes only if sorties, the schedule, availability, commit, recovery and backlog all hold." }))),
         h("p", {}, "Full detail, rule by rule: ", h("a", { href: `${REPO}/blob/main/docs/MODEL_LOGIC.md`, text: "MODEL_LOGIC.md" }))]],
+      ["case", "Worked case", workedCase()],
       ["validation", "Validation", [
         h("ul", { class: "checklist" }, [
           ["Same seed reproduces the same results, and run records can be re-verified", "Done"],
@@ -171,7 +247,7 @@
           ["Reference outputs unchanged through the code restructure", "Done"],
           ["Simple cases match hand-worked examples (for example, a 2-hour fix makes a 3-hour turn)", "Done"],
           ["Every rule documented and tied to its code and a test", "Done"],
-          ["Sensitivity: how far each rate can slip before the plan fails (in Run ▸)", "Done"],
+          ["Sensitivity: how far each rate can slip before the plan fails (in the Planner)", "Done"],
           ["Backtest against real past weeks", state.backtest && state.backtest.weeks ? "Done locally" : "Planned"],
         ].map(([t, st]) => h("li", {}, h("span", { class: `check-status check-${st.toLowerCase().replace(" ", "-")}`, text: st }), h("span", { text: t })))),
         state.backtest && state.backtest.weeks ? h("div", { class: "card" },
@@ -197,26 +273,29 @@
 
   /* ---------------------------------------------------------------- routing */
   const PAGES = ["overview", "results", "method", "run"];
+  const ALIASES = { planner: "run", case: "method" };   // #planner is the Planner tab; #run still works for old links
+  const TAB_OF = { results: "run" };     // Results sits under Planner in the tab bar
   const $ = (sel) => document.querySelector(sel);
   const $page = (name) => document.getElementById(`page-${name}`);
-  let pendingDraw = null;
-  function drawWhenVisible(fn) { pendingDraw = fn; if (!$page("results").hidden) { requestAnimationFrame(() => { fn(); pendingDraw = null; }); } }
 
   function route() {
-    const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+    const hash = location.hash.slice(1);
+    const page = PAGES.includes(ALIASES[hash] || hash) ? (ALIASES[hash] || hash) : "overview";
+    const tab = TAB_OF[page] || page;
     PAGES.forEach((name) => { $page(name).hidden = name !== page; });
     document.querySelectorAll(".app-tabs a[data-page]").forEach((a) => {
-      if (a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.page === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     if (page === "results" && state.preset) showPreset();
     if (page === "run") { mountResult(null); if (window.startPlanner) window.startPlanner(); if (window.showLive) window.showLive(); }
     window.scrollTo(0, 0);
+    if (hash === "case") { const d = document.getElementById("m-case"); if (d) { d.open = true; requestAnimationFrame(() => d.scrollIntoView({ block: "start" })); } }
   }
 
   // For the guided tour: switch presets exactly as clicking the chips does.
   window.tpsSite = {
     preset: () => state.preset,
-    pick: async (changes) => { Object.assign(state.pick, changes); await loadPreset(); renderOverview(); renderResults(); return state.preset; },
+    pick: async (changes) => { Object.assign(state.pick, changes); await loadPreset(); renderResults(); return state.preset; },
     defaultPick: () => { const [unit, scenario, recovery] = state.index.default.split("__"); return { unit, scenario, recovery }; },
     ready: () => Boolean(state.preset),
   };
@@ -230,6 +309,10 @@
       const [unit, scenario, recovery] = state.index.default.split("__");
       state.pick = { unit, scenario, recovery };
       await loadPreset();
+      state.home = state.preset;
+      // The worked case compares 10% and 20% spares on the same week.
+      const extra = (rec) => (state.index.presets.some((x) => x.id === `${unit}__${scenario}__${rec}`) ? getJSON(`data/preset_${unit}__${scenario}__${rec}.json`).catch(() => null) : null);
+      [state.spares10, state.spares20] = await Promise.all([extra("spares_10"), extra("spares_20")]);
       renderOverview(); renderResults(); renderMethod();
     } catch (error) {
       $page("overview").replaceChildren(h("p", { class: "message message-error", text: `The results didn't load (${error.message}). Run scripts/export_site.py to build them.` }));

@@ -57,7 +57,7 @@ def test_levers_are_valid_configs_with_costs():
         assert validate_config(patched) == [], lever["label"]
         assert lever["cost"]
     labels = [lever["label"] for lever in levers]
-    assert "Allow 2407 adds" in labels and "Weekend repairs around the clock" in labels
+    assert "Allow 2407 adds" in labels and "Weekend recovery, 24 h" in labels
 
 
 def test_more_spares_everywhere_notes_the_higher_recovery_target():
@@ -75,3 +75,18 @@ def test_candidates_fit_the_rules_and_run():
         scenario = load_scenario(apply_patch(config, candidate["patch"]))
         rule_breaks = [w for w in plan_warnings(scenario) if "Required sorties" not in w]
         assert rule_breaks == [], (candidate["label"], rule_breaks)
+
+
+# [L-5]
+def test_risk_metrics_count_weeks():
+    config = example()
+    m = run_plan(config, 400, 5)["metrics"]
+    r = m["reported"]
+    nm = m["distributions"]["next_monday_ready"]
+    assert r["first_go_need"] == config["schedule"]["Mon"]["first_go"]
+    assert 0.0 <= r["share_next_monday_below_first_go"] <= 1.0
+    if nm["min"] >= r["first_go_need"]:
+        assert r["share_next_monday_below_first_go"] == 0.0
+    assert 0.0 <= r["share_weeks_with_spare_flown"] <= 1.0
+    flex = run_plan(apply_patch(config, {"options": {"allow_2407_adds": True}}), 400, 5)["metrics"]["reported"]
+    assert (flex["share_weeks_with_2407_adds"] > 0) == (flex["mean_2407_adds_per_week"] > 0)
