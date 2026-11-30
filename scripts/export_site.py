@@ -156,7 +156,9 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         results = []
         for cand, job in zip(gen["candidates"], jobs):
             met = run_plan(job["config"], 500, seed, example_weeks=0)["metrics"]
-            results.append({**{k: v for k, v in cand.items() if k != "patch"}, "index": job["index"], "metrics": met})
+            # the schedule alone, so the pattern explorer can load it into the Planner against the real requirement
+            results.append({**{k: v for k, v in cand.items() if k != "patch"}, "schedule_patch": cand["patch"]["schedule"],
+                            "index": job["index"], "metrics": met})
         analysis = analyze(config, results, 0.85)
         out["search"] = {"analysis": analysis, "screenWeeks": 500,
                          "results": [{**{k: v for k, v in r.items() if k != "metrics"}, "record": {"metrics": {

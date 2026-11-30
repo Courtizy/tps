@@ -1077,3 +1077,35 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .dd-risk-table td:first-child { min-width: 9rem; }
 .dd-risk-table td, .dd-risk-table th { padding: 0.35rem 0.4rem; }
 @media (max-width: 760px) { .dd-risk-table { font-size: 0.82rem; } .dd-risk-table td:first-child { min-width: 0; } }
+/* sensitivity lab [K-5] */
+.dd-lab { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-inner, 10px); padding: 1rem; }
+.dd-lab__side { display: grid; gap: 0.75rem; align-content: start; }
+.dd-lab__big { font: 600 2.4rem/1 var(--font-mono); color: var(--series-1); transition: opacity 0.15s; }
+.dd-lab__big.is-busy { opacity: 0.45; }
+.dd-lab__ok { color: var(--status-good-text); } .dd-lab__no { color: var(--status-warning-text); }
+.dd-lab__ctrls { display: grid; gap: 0.6rem; }
+.dd-lab__ctl { display: grid; gap: 0.15rem; min-height: 44px; }
+.dd-lab__lbl { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.88rem; }
+.dd-lab__lbl output { font-size: 0.82rem; }
+.dd-lab__track { position: relative; display: block; }
+.dd-lab__track input { width: 100%; min-height: 28px; accent-color: var(--series-1); margin: 0; }
+.dd-lab__today { position: absolute; top: 2px; width: 2px; height: 8px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+.dd-lab__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.dd-lab__near { min-width: 0; }
+@media (max-width: 760px) { .dd-lab { grid-template-columns: minmax(0, 1fr); padding: 0.75rem; } }
+.dd-lab__big { text-align: left; }
+.dd-lab__ctl small { margin-top: -0.2rem; }
+/* pattern explorer */
+.dd-chips { flex-wrap: wrap; overflow: visible; }
+.dd-chips .dd-tab { min-height: 32px; font-size: 0.8rem; padding: 0.2rem 0.65rem; }
+.dd-fig circle[data-i] { cursor: pointer; }
+.dd-pat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; margin-top: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-inner, 10px); padding: 0.75rem 0.9rem; }
+.dd-pat__v { font-size: 1.35rem; font-weight: 600; }
+.dd-pat__v--sel { color: var(--series-1); }
+.dd-pat__foot { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.dd-wk { display: flex; gap: 6px; align-items: flex-end; height: 96px; margin-top: 6px; }
+.dd-wk__d { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 0.75rem; cursor: pointer; }
+.dd-wk__b { width: 100%; border-radius: 3px 3px 0 0; min-height: 2px; }
+.dd-wk__d small { color: var(--ink-secondary); }
+@media (max-width: 760px) { .dd-pat { grid-template-columns: minmax(0, 1fr); } }
+.dd-wk__t { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }

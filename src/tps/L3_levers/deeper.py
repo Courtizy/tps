@@ -7,6 +7,7 @@ differ only by the input that changed, not by luck.
   sweep             one input across a range [K-2]
   two_lever_grid    break rate against fix speed [K-3]
   outcome_spread    how many weeks fly, lose and recover how much [K-4]
+  lab               several inputs at once, and one of them across its range [K-5]
 """
 from __future__ import annotations
 
@@ -88,6 +89,50 @@ def outcome_spread(config: dict[str, Any], seed: int, iterations: int) -> dict[s
         lost[sum(d["planned_sorties"] - d["sorties_flown"] for d in days if d["day"] in flying)] += 1
     as_rows = lambda c: [[k, c[k]] for k in sorted(c)]  # noqa: E731
     return {"weeks": len(weeks), "flown": as_rows(flown), "lost": as_rows(lost), "ready": as_rows(ready)}
+
+
+# [K-5] Slider ranges for the sensitivity lab: from no events to at least twice today's rate,
+# MC from a quarter below today up to 100%, and fixes from half to one and a half times today's speed.
+def lab_range(config: dict[str, Any], name: str) -> tuple[float, float]:
+    now = current_value(config, name)
+    if name == "ground_abort_rate":
+        return 0.0, round(max(0.12, 2 * now), 4)
+    if name == "break_rate":
+        return 0.0, round(min(0.8, max(0.4, 2 * now)), 4)
+    if name == "mc_rate":
+        return round(max(0.2, now - 0.25), 4), 1.0
+    return 0.5, 1.5
+
+
+def with_values(config: dict[str, Any], values: dict[str, float]) -> dict[str, Any]:
+    """The plan with each named input set, the rest as entered."""
+    out = config
+    for name in ("mc_rate", "break_rate", "ground_abort_rate", "fix_speed"):
+        if name in values and values[name] is not None:
+            out = _with_value(out, name, _clip(name, float(values[name])))
+    return out if out is not config else copy.deepcopy(config)
+
+
+# [K-5]
+def lab(config: dict[str, Any], values: dict[str, float], seed: int, iterations: int = 2000,
+        curve: str | None = None, points: int = 9) -> dict[str, Any]:
+    """Success with several inputs changed at once; optionally one input across its range, the others held at the lab's values."""
+    changed = with_values(config, values)
+    p = success_share(changed, iterations, seed)
+    half = 1.96 * (p * (1 - p) / iterations) ** 0.5
+    out = {"success": p, "ci95": [max(0.0, p - half), min(1.0, p + half)], "iterations": iterations, "seed": seed,
+           "values": {k: current_value(changed, k) if k != "fix_speed" else float(values.get(k, 1.0)) for k in STEPS | {"mc_rate": 0}},
+           "config": changed,
+           "today": {k: current_value(config, k) for k in ("mc_rate", "break_rate", "ground_abort_rate", "fix_speed")},
+           "ranges": {k: list(lab_range(config, k)) for k in ("mc_rate", "break_rate", "ground_abort_rate", "fix_speed")}}
+    if curve:
+        lo, hi = lab_range(config, curve)
+        xs = [round(lo + (hi - lo) * i / (points - 1), 4) for i in range(points)]
+        n = max(500, iterations // 2)
+        out["curve"] = {"input": curve, "x": xs, "iterations": n, "now": current_value(config, curve),
+                        "at": float(values.get(curve, current_value(config, curve))),
+                        "y": [success_share(with_values(config, {**values, curve: x}), n, seed) for x in xs]}
+    return out
 
 
 def deeper_dive(config: dict[str, Any], seed: int, iterations: int = 2000, spread_weeks: int = 10_000) -> dict[str, Any]:

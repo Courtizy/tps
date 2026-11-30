@@ -126,7 +126,7 @@
     const margins = fixes ? insight.margins : null;
     const risk = fixes ? insight.risk : null;
     const same = insight && insight.key === liveRecord.metrics_fingerprint + liveRecord.seed;
-    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk, deeper: same ? insight.deeper : null, season: same ? insight.season : null });
+    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk, deeper: same ? insight.deeper : null, season: same ? insight.season : null, search: same ? insight.search : null });
     window.TPSResults.renderLive(box, p, async () => {
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);

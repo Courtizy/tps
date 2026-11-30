@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.17**
+**Turn Pattern Sustainability, model `tps` 0.18**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -461,6 +461,12 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Rule:** Over the run's weeks, count how many fly each number of sorties, lose each number of planned sorties, and have each number of aircraft ready next Monday.
 **Code:** `L3_levers/deeper.py` → `outcome_spread`.
 **Test:** `test_outcome_spread_counts_every_week`.
+
+### K-5: The sensitivity lab
+**Source:** Model choice.
+**Rule:** Set any of MC rate, break rate, ground abort rate and fix speed at once and run the plan on its seed. When one input moves, also run it across its range (no events to at least twice today, MC from a quarter below today to 100%, fixes from half to one and a half times today) with the others held at the lab's values, at half the weeks.
+**Code:** `L3_levers/deeper.py` → `lab`, `lab_range`, `with_values`.
+**Test:** `test_lab_sets_inputs_together_and_sweeps_one`.
 
 ### P-1: Weekly targets to test
 **Source:** Unit convention: focus permutations on the tempos that matter.

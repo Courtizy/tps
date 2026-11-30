@@ -547,13 +547,27 @@
       h("footer", { class: "brief-foot" }, h("span", { text: inputs }), h("span", { text: "Personal project · public or synthetic data only · not endorsed by DoD or the U.S. Air Force" })));
   }
 
-  function printBrief(p) {
+  // Printing from Results or a planner result always gives the one-page brief, whether from the
+  // button or the browser's own Print. The choice is made on beforeprint, not undone on afterprint,
+  // because some browsers (Safari on iPhone and iPad) fire afterprint before the page is captured.
+  const shown = { results: null, live: null };
+  function briefTarget() {
+    const results = document.getElementById("page-results"), run = document.getElementById("page-run"), full = document.getElementById("run-full");
+    if (results && !results.hidden) return shown.results;
+    if (run && !run.hidden && full && !full.hidden) return shown.live;
+    return null;
+  }
+  function stageBrief(p) {
     let host = document.getElementById("tps-brief-print");
     if (!host) { host = h("div", { id: "tps-brief-print" }); document.body.append(host); }
-    host.replaceChildren(briefSheet(p));
-    document.body.classList.add("print-brief");
-    const done = () => { document.body.classList.remove("print-brief"); window.removeEventListener("afterprint", done); };
-    window.addEventListener("afterprint", done);
+    host.replaceChildren(p ? briefSheet(p) : "");
+    document.body.classList.toggle("print-brief", !!p);
+  }
+  let staged = null;
+  window.addEventListener("beforeprint", () => { stageBrief(staged || briefTarget()); staged = null; });
+  function printBrief(p) {
+    staged = p;
+    stageBrief(p);
     window.print();
   }
 
@@ -575,6 +589,7 @@
 
   /* ------------------------------------------------------------ page */
   function render(target, p, index, pick, onPick) {
+    shown.results = p;
     p.recovery_text = p.recovery === "flex" ? "2407 adds" : p.simulation.inputs.spare_rate ? `${pct(p.simulation.inputs.spare_rate)} spares` : "no spares scheduled";
     const losses = index.recovery.map((r) => ({ ...r, label: r.id === "spares" && p.recovery === "spares" && !p.simulation.inputs.spare_rate ? "No spares scheduled" : r.label }));
     target.replaceChildren(h("div", { class: "rx" },
@@ -626,13 +641,14 @@
           spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
       kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
       risk: riskOf(m), days, record,
-      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, paired: null },
+      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, search: extra.search && extra.search.results ? extra.search : null, paired: null },
       model_version: record.model_version, commit: record.build_commit,
     };
   }
 
   // The planner's full result: the same four sections, without the example pickers.
   function renderLive(target, p, onTest, opts = {}) {
+    shown.live = p;
     const fixes = p.insights.fixes;
     const testCard = h("section", { class: "card rx-sec" },
       h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
