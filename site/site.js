@@ -1,7 +1,7 @@
 /* Overview, Results and Method: these pages only display JSON written by scripts/export_site.py.
    No model math here. Run ▸ (#run) loads the planner, which runs the engine itself. */
 (() => {
-  const REPO = "https://github.com/Courtizy/TPS-Monte-Carlo-Simulation";
+  const REPO = "https://github.com/Courtizy/tps";
   const NS = "http://www.w3.org/2000/svg";
   const pct = (v, d = 0) => (v === null || v === undefined ? "—" : `${(v * 100).toFixed(d)}%`);
   const num = (v, d = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
