@@ -102,3 +102,10 @@ def test_record_verifies_after_a_browser_round_trip():
     text = re.sub(r"(?<=[\[:,])(-?\d+)\.0(?=[,\]}])", r"\1", json.dumps(record))
     result = verify_record(json.loads(text))
     assert result["identical"], result["problems"]
+
+
+def test_success_share_matches_the_full_run():
+    """The fast path the export uses gives exactly run_plan's success share."""
+    from tps.L4_evidence.runs import success_share
+    for seed in (1, 7):
+        assert success_share(example(), 400, seed) == run_plan(example(), 400, seed)["metrics"]["probability_success"]

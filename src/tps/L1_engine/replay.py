@@ -36,9 +36,10 @@ def clock(hours: float, all_days: tuple[str, ...], first_launch: str | None) -> 
 
 
 # ---------------------------------------------------------------- choosing weeks
-def pick_weeks(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...]) -> dict[str, int | None]:
+def pick_weeks(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...], scores: list | None = None) -> dict[str, int | None]:
     """Weeks worth watching: typical, typical failure, worst, and failed only at recovery [X-3]."""
-    scores = [score_week(days, week, flying_days) for days, week in weeks]
+    if scores is None:
+        scores = [score_week(days, week, flying_days) for days, week in weeks]
     if not scores:
         return {}
     flown = sorted(s["total_sorties"] for s in scores)

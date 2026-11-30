@@ -58,3 +58,6 @@ const OUT = `${__dirname}/../site/img`;
   await phone.screenshot({ path: `${OUT}/p-run.png` });
   await browser.close();
 })();
+// After taking them, convert to WebP (about a quarter of the size), e.g.:
+// python3 -c "from PIL import Image; import glob; [Image.open(f).save(f[:-4]+'.webp', 'WEBP', quality=82, method=6) for f in glob.glob('site/img/*.png')]"
+// then delete the PNGs.

@@ -125,6 +125,7 @@ class _Day:
     required: int
     goes: tuple[_Go, ...]
     long_start: float | None  # start of 12/24-hr fixes if not allowed today
+    commit_limit: int
     static: dict[str, Any]    # row fields that never change between iterations
 
 
@@ -137,7 +138,7 @@ class _Plan:
     abort_rate: float
     sheet_breaks: frozenset[int] | None
     sheet_aborts: frozenset[int] | None
-    windows: tuple[tuple[float, float], ...]  # cumulative (hours, rate), rates non-decreasing
+    windows: tuple[tuple[float, float, str], ...]  # cumulative (hours, rate, row key), rates non-decreasing
     first_day_fix_hours: float
     fixed_zero: dict[str, int]                # zero counter for each window, copied into rows
     expected: bool
@@ -202,6 +203,7 @@ def compile_plan(scenario: Scenario) -> _Plan:
             required=required,
             goes=tuple(goes),
             long_start=long_start,
+            commit_limit=commit_limit,
             static={
                 "day": day,
                 "first_go": plan.first_go,
@@ -233,7 +235,7 @@ def compile_plan(scenario: Scenario) -> _Plan:
         # Spreadsheet placement uses no random draws, so it is fixed for the run.
         sheet_breaks=frozenset(_place_events(slot_count, home.break_rate, options.event_mode, None, 0.5)) if sheet else None,
         sheet_aborts=frozenset(_place_events(slot_count, home.ground_abort_rate, options.event_mode, None, 0.75)) if sheet else None,
-        windows=tuple(windows),
+        windows=tuple((hours, rate, window_key(hours)) for hours, rate in windows),
         first_day_fix_hours=policy.first_day_fix_hours,
         fixed_zero={window_key(hours): 0 for hours, _ in windows},
         expected=options.fix_mode == "Expected",
@@ -286,7 +288,7 @@ def run_compiled_week(plan: _Plan, rng: Random) -> tuple[list[dict[str, Any]], d
             draw = (0.0 + fix_k * GOLDEN) % 1.0
         else:
             draw = rand()
-        for hours, rate in windows:
+        for hours, rate, key_name in windows:
             if draw < rate:
                 break
         else:
@@ -299,7 +301,7 @@ def run_compiled_week(plan: _Plan, rng: Random) -> tuple[list[dict[str, Any]], d
         if done is None:
             done = cache[key] = ready_time(start, hours, coverage)
         ready[jet] = done
-        returns.append((done, hours))
+        returns.append((done, key_name))
         if expected:
             latent_k += 1
             latent = (0.5 + latent_k * GOLDEN) % 1.0
@@ -399,37 +401,38 @@ def run_compiled_week(plan: _Plan, rng: Random) -> tuple[list[dict[str, Any]], d
 
         horizon = day.horizon
         actual_front = front_size + added
-        row = dict(day.static)
-        row.update(plan.fixed_zero)
-        row.update(
-            sorties_flown=flown_count,
-            mc_aircraft_for_flying=len(ready_at_start),
-            code_3=code_3,
-            ground_abort=aborts,
-            covered_ground_abort=covered,
-            lost_sorties=lost,
-            lost_first_go_short=lost_first,
-            lost_turn_short=lost_turn,
-            lost_abort_uncovered=lost_abort,
-            flown_by_go=flown_by_go,
-            ga_plus_code_3=code_3 + aborts,
-            available_eod=len([r for r in ready if r <= horizon]),
-            meets_aircraft_required=len(ready_at_start) >= day.required,
-            adds_2407=added,
-            spares_used=spares_used,
-            actual_front_line=actual_front,
-            actual_exceeds_commit=actual_front > day.static["commit_limit"],
-            repeat_recur_events=rebreaks,
-            new_beyond_24hr=beyond,
-        )
+        mc_for_flying = len(ready_at_start)
+        row = {
+            **day.static,
+            **plan.fixed_zero,
+            "sorties_flown": flown_count,
+            "mc_aircraft_for_flying": mc_for_flying,
+            "code_3": code_3,
+            "ground_abort": aborts,
+            "covered_ground_abort": covered,
+            "lost_sorties": lost,
+            "lost_first_go_short": lost_first,
+            "lost_turn_short": lost_turn,
+            "lost_abort_uncovered": lost_abort,
+            "flown_by_go": flown_by_go,
+            "ga_plus_code_3": code_3 + aborts,
+            "available_eod": len([r for r in ready if r <= horizon]),
+            "meets_aircraft_required": mc_for_flying >= day.required,
+            "adds_2407": added,
+            "spares_used": spares_used,
+            "actual_front_line": actual_front,
+            "actual_exceeds_commit": actual_front > day.commit_limit,
+            "repeat_recur_events": rebreaks,
+            "new_beyond_24hr": beyond,
+        }
         rows.append(row)
 
     # Fixes completed in each day's window (24i, 24(i+1)], up to next Monday's start.
     last = plan.last
-    for ready_at, hours in returns:
+    for ready_at, key_name in returns:
         day_index = math.ceil(ready_at / 24) - 1
         if 0 <= day_index < last:
-            rows[day_index][window_key(hours)] += 1
+            rows[day_index][key_name] += 1
 
     week = dict(plan.week)
     week["repair_backlog"] = plan.start_mc - rows[last]["available_eod"]
