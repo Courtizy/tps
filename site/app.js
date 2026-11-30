@@ -949,7 +949,7 @@ async function loadWeek(record, index) {
   out.replaceChildren(el("p", { class: "note", role: "status", text: `Replaying week ${whole(index + 1)}…` }));
   try {
     const r = staticInsights
-      ? (staticInsights.replays || {})[String(index)] || { errors: ["This preset includes the offered weeks only. Open Run ▸ to replay any week."] }
+      ? (staticInsights.replays || {})[String(index)] || { errors: ["This preset includes the offered weeks only. Open the Planner to replay any week."] }
       : await main.request("replay", { config: JSON.stringify(record.config), seed: record.seed, week: index });
     if (r.errors) { out.replaceChildren(el("p", { class: "message message-error", text: r.errors.join(" ") })); return; }
     watch.replay = r;
@@ -2055,7 +2055,7 @@ async function start() {
   }
 }
 
-// The theme switch is on every page; the planner and its model load only when Run ▸ is first opened.
+// The theme switch is on every page; the planner and its model load only when the Planner is first opened.
 wireTheme();
 window.startPlanner = (() => {
   let started = false;

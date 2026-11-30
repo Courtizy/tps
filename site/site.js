@@ -1,5 +1,5 @@
 /* Overview, Results and Method: these pages only display JSON written by scripts/export_site.py.
-   No model math here. Run ▸ (#run) loads the planner, which runs the engine itself. */
+   No model math here. The Planner (#planner, or #run) loads the model, which runs the engine itself. */
 (() => {
   const REPO = "https://github.com/Courtizy/tps";
   const NS = "http://www.w3.org/2000/svg";
@@ -72,7 +72,7 @@
         h("div", { class: "card" }, h("h3", { text: "What it can't tell you" }),
           h("p", { text: "Inputs are public or synthetic, so results show the method, not any unit's readiness. Breaks are drawn independently; real fleets have correlated failures. Parts supply and manpower limits aren't modeled yet." })),
         h("div", { class: "card" }, h("h3", { text: "Built on" }),
-          h("p", { text: "A Python Monte Carlo engine with no outside dependencies. These pages show results it precomputed from synthetic inputs; Run ▸ runs the same engine in your browser." }),
+          h("p", { text: "A Python Monte Carlo engine with no outside dependencies. These pages show results it precomputed from synthetic inputs; the Planner runs the same engine in your browser." }),
           h("p", {}, h("a", { href: REPO, text: "Code on GitHub" }), " · ", h("a", { href: `${REPO}/blob/main/docs/MODEL_LOGIC.md`, text: "Model logic" })))),
     );
   }
@@ -123,22 +123,22 @@
   }
 
   function renderResults() {
-    const p = state.preset, sim = p.simulation, idx = state.index;
-    mountResult(null);   // take the shared results view out before rebuilding this page, or it goes with it
+    const p = state.preset;
     $page("results").replaceChildren(
-      h("div", { id: "res-chooser", class: "res-bar-top" },
-        chooser("Unit", "unit", idx.units),
-        chooser("Scenario", "scenario", idx.scenarios),
-        chooser("Recovery model", "recovery", idx.recovery),
-        h("div", {},
-          h("p", { class: "note precomputed-note", text: `${p.scenario_note} ${p.recovery_note}` }),
-          h("p", { class: "note precomputed-note", text: `Precomputed by the engine from synthetic inputs · ${sim.runs_used.toLocaleString()} runs · seed ${sim.seed} · ${new Date(p.generated_at).toLocaleDateString()}` }),
-          h("p", { class: "note precomputed-note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" }), " · change anything in ", h("a", { href: "#run", text: "Run ▸" })))),
-      h("div", { id: "res-mount" }));
-    if (!$page("results").hidden) showPreset();
+      h("div", { id: "rx-mount" }),
+      h("details", { id: "rx-advanced", class: "card rx-advanced no-print",
+        ontoggle: (e) => { if (e.target.open) showPreset(); } },
+        h("summary", {}, h("strong", { text: "Advanced" }),
+          h("span", { class: "note", text: " · all the numbers, watch a week, pattern search, SUTE, seasons and run records" })),
+        h("p", { class: "note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" })),
+        h("div", { id: "res-mount" })));
+    window.TPSResults.render(document.getElementById("rx-mount"), p, state.index, state.pick,
+      async (changes) => { Object.assign(state.pick, changes); await loadPreset(); renderOverview(); renderResults(); });
   }
 
   function showPreset() {
+    const adv = document.getElementById("rx-advanced");
+    if (!adv || !adv.open) return;   // the older full view only builds when Advanced is opened
     mountResult(document.getElementById("res-mount"));
     if (window.showPrecomputed) window.showPrecomputed(state.preset.record, state.preset.insights);
   }
@@ -171,7 +171,7 @@
           ["Reference outputs unchanged through the code restructure", "Done"],
           ["Simple cases match hand-worked examples (for example, a 2-hour fix makes a 3-hour turn)", "Done"],
           ["Every rule documented and tied to its code and a test", "Done"],
-          ["Sensitivity: how far each rate can slip before the plan fails (in Run ▸)", "Done"],
+          ["Sensitivity: how far each rate can slip before the plan fails (in the Planner)", "Done"],
           ["Backtest against real past weeks", state.backtest && state.backtest.weeks ? "Done locally" : "Planned"],
         ].map(([t, st]) => h("li", {}, h("span", { class: `check-status check-${st.toLowerCase().replace(" ", "-")}`, text: st }), h("span", { text: t })))),
         state.backtest && state.backtest.weeks ? h("div", { class: "card" },
@@ -197,16 +197,20 @@
 
   /* ---------------------------------------------------------------- routing */
   const PAGES = ["overview", "results", "method", "run"];
+  const ALIASES = { planner: "run" };   // #planner is the Planner tab; #run still works for old links
+  const TAB_OF = { results: "run" };     // Results sits under Planner in the tab bar
   const $ = (sel) => document.querySelector(sel);
   const $page = (name) => document.getElementById(`page-${name}`);
   let pendingDraw = null;
   function drawWhenVisible(fn) { pendingDraw = fn; if (!$page("results").hidden) { requestAnimationFrame(() => { fn(); pendingDraw = null; }); } }
 
   function route() {
-    const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+    const hash = location.hash.slice(1);
+    const page = PAGES.includes(ALIASES[hash] || hash) ? (ALIASES[hash] || hash) : "overview";
+    const tab = TAB_OF[page] || page;
     PAGES.forEach((name) => { $page(name).hidden = name !== page; });
     document.querySelectorAll(".app-tabs a[data-page]").forEach((a) => {
-      if (a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.page === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     if (page === "results" && state.preset) showPreset();
     if (page === "run") { mountResult(null); if (window.startPlanner) window.startPlanner(); if (window.showLive) window.showLive(); }
