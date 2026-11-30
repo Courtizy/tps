@@ -12,8 +12,8 @@ from random import Random, SystemRandom
 from typing import Any
 
 from tps import _build
-from tps.L1_engine.engine import compile_plan, run_compiled_week
-from tps.L2_metrics.metrics import summarize
+from tps.L1_engine.engine import compile_plan, run_compiled_week, week_rng
+from tps.L2_metrics.metrics import score_week, summarize
 from tps.L1_engine.replay import pick_weeks
 from tps.L0_inputs.schemas import fingerprint, load_scenario, plan_warnings
 from tps.version import __version__
@@ -24,7 +24,7 @@ EXAMPLE_FIELDS = (
     "covered_ground_abort", "mc_aircraft_for_flying", "available_eod", "aircraft_required",
     "adds_2407", "spares_used", "repeat_recur_events", "planned_by_go", "flown_by_go",
 )
-MAX_ITERATIONS = 200_000
+MAX_ITERATIONS = 200_000   # below 2**20, so week_rng streams never overlap between seeds [A-6]
 
 
 def new_seed() -> int:
@@ -40,8 +40,7 @@ def is_deterministic(scenario) -> bool:
 def simulate(config: dict[str, Any], iterations: int, seed: int) -> tuple[list, Any]:
     scenario = load_scenario(config)
     plan = compile_plan(scenario)
-    rng = Random(seed)
-    return [run_compiled_week(plan, rng) for _ in range(iterations)], scenario
+    return [run_compiled_week(plan, week_rng(seed, i)) for i in range(iterations)], scenario   # [A-6]
 
 
 # [A-1]
@@ -52,9 +51,10 @@ def run_plan(config: dict[str, Any], iterations: int = 10_000, seed: int | None 
     seed = new_seed() if seed is None else int(seed)
     config = copy.deepcopy(config)
     weeks, scenario = simulate(config, int(iterations), seed)
+    scores = [score_week(days, week, scenario.rules.flying_days) for days, week in weeks]
     metrics = summarize(weeks, scenario.rules.flying_days, scenario.rules.all_days,
                         sute_target=scenario.sute_target, sute_ceiling=scenario.sute_ceiling,
-                        sute_basis=scenario.sute_basis, deterministic=is_deterministic(scenario))
+                        sute_basis=scenario.sute_basis, deterministic=is_deterministic(scenario), scores=scores)
     return {
         "record_version": RECORD_VERSION,
         "model_version": __version__,
@@ -76,7 +76,7 @@ def run_plan(config: dict[str, Any], iterations: int = 10_000, seed: int | None 
         "metrics": metrics,
         "metrics_fingerprint": fingerprint(metrics),
         # Weeks worth watching in the play-by-play (0-based); results are unchanged. [X-3]
-        "replay_weeks": pick_weeks(weeks, scenario.rules.flying_days),
+        "replay_weeks": pick_weeks(weeks, scenario.rules.flying_days, scores),
         "example_weeks": [
             {"week": i + 1, "days": [{k: day[k] for k in EXAMPLE_FIELDS} for day in weeks[i][0]]}
             for i in range(min(example_weeks, len(weeks)))
@@ -128,3 +128,12 @@ def _plan_facts(scenario) -> dict[str, Any]:
         "weekend_hours": dict(scenario.options.weekend_coverage_hours),
         "allow_2407_adds": scenario.options.allow_2407_adds,
     }
+
+
+def success_share(config: dict[str, Any], iterations: int, seed: int) -> float:
+    """probability_success of run_plan(config, iterations, seed), without the rest of the record.
+    Same draws and same scoring, so it equals run_plan(...)["metrics"]["probability_success"] exactly."""
+    weeks, scenario = simulate(copy.deepcopy(config), int(iterations), int(seed))
+    flying = scenario.rules.flying_days
+    wins = sum(score_week(days, week, flying)["succeeds"] for days, week in weeks)
+    return wins / len(weeks)

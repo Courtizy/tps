@@ -60,8 +60,10 @@ def main() -> int:
         return 1
     out = ROOT / "private" / "site"
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html", "styles.css", "app.js", "site.js", "tour.js", "worker.js"):
+    for name in [*(p.name for p in (ROOT / "site").glob("*.js")), "index.html", "styles.css"]:
         shutil.copy(ROOT / "site" / name, out / name)
+    if (ROOT / "site" / "img").is_dir():
+        shutil.copytree(ROOT / "site" / "img", out / "img", dirs_exist_ok=True)
     index = export(configs, out, args.runs, args.seed, current_commit())
     data = ROOT / "private" / "data"
     shutil.rmtree(data, ignore_errors=True)

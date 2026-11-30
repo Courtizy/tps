@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from tps.L4_evidence.runs import run_plan
+from tps.L4_evidence.runs import success_share
 
 INPUTS = {
     "break_rate": {"label": "Break rate", "worse": "up", "range": (0.0, 0.8)},
@@ -55,7 +55,7 @@ def break_even(config: dict[str, Any], name: str, seed: int, iterations: int = 2
     points: list[list[float]] = []
 
     def success(x: float) -> float:
-        p = run_plan(_with_value(config, name, x), iterations, seed, example_weeks=0)["metrics"]["probability_success"]
+        p = success_share(_with_value(config, name, x), iterations, seed)
         points.append([x, p])
         return p
 

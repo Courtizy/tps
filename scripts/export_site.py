@@ -67,15 +67,21 @@ def risk_of(m: dict) -> dict:
             "next_monday_ready_mean": m["distributions"]["next_monday_ready"]["mean"]}
 
 
-def paired_fixes(config: dict, levers: list[dict], runs: int) -> dict:
-    """Each change against the plan on the same draws, over six seeds [L-3] [L-4]."""
+def paired_fixes(config: dict, levers: list[dict], runs: int, known: dict | None = None) -> dict:
+    """Each change against the plan on the same draws, over six seeds [L-3] [L-4].
+
+    known: {(label or None, seed): probability_success} already run at these weeks (None = the plan itself),
+    so the main seed's runs are not repeated. success_share gives exactly run_plan's probability_success."""
     from tps.L3_levers.paired import MARGIN, SEEDS, group, paired_interval
     from tps.L3_levers.sweep import apply_patch
-    base = {s: run_plan(config, runs, s, example_weeks=0)["metrics"]["probability_success"] for s in SEEDS}
+    from tps.L4_evidence.runs import success_share
+    known = known or {}
+    p = lambda label, cfg, s: known[(label, s)] if (label, s) in known else success_share(cfg, runs, s)  # noqa: E731
+    base = {s: p(None, config, s) for s in SEEDS}
     out = {}
     for lever in levers:
         changed = apply_patch(config, lever["patch"])
-        deltas = [100 * (run_plan(changed, runs, s, example_weeks=0)["metrics"]["probability_success"] - base[s]) for s in SEEDS]
+        deltas = [100 * (p(lever["label"], changed, s) - base[s]) for s in SEEDS]
         iv = paired_interval(deltas)
         out[lever["label"]] = {**iv, "deltas": deltas, "group": group(iv)}
     return {"seeds": list(SEEDS), "runs": runs, "margin": MARGIN, "baseline": [100 * base[s] for s in SEEDS], "fixes": out}
@@ -108,7 +114,11 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     paired = None
     if paired_runs:
         levers = [lv for lv in build_levers(config, record["metrics"]) if lv["kind"] != "baseline"]
-        paired = paired_fixes(config, levers, paired_runs)
+        known = {}
+        if paired_runs == runs:   # the record and the fixes above already ran the main seed at these weeks
+            known[(None, seed)] = record["metrics"]["probability_success"]
+            known.update({(f["label"], seed): f["record"]["metrics"]["probability_success"] for f in fixes})
+        paired = paired_fixes(config, levers, paired_runs, known)
         for fix in fixes:
             fix["paired"] = paired["fixes"].get(fix["label"])
     out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired,
@@ -233,21 +243,31 @@ def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, in
              "scenarios": [{"id": k, "label": v[0], "note": v[1]} for k, v in SCENARIOS.items()],
              "recovery": [{"id": k, "label": v[0], "note": v[1]} for k, v in RECOVERY.items()],
              "default": None, "presets": [], **stamp}
+    tasks = []
     for unit_id, config in units:
         for scenario in SCENARIOS:
             for recovery in RECOVERY:
                 lead = unit_id == DEFAULT_UNIT and scenario == "baseline"
-                result = preset_result(unit_id, config, scenario, recovery, (example_runs or runs) if lead else runs, seed,
-                                       stamp, paired_runs=paired_runs if lead else 0)
-                (data / f"preset_{result['id']}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
-                index["presets"].append({"id": result["id"], "unit": unit_id, "scenario": scenario, "recovery": recovery,
-                                         "weeks_meeting_every_requirement": result["kpis"]["weeks_meeting_every_requirement"]})
+                tasks.append((unit_id, config, scenario, recovery, (example_runs or runs) if lead else runs, seed,
+                              stamp, paired_runs if lead else 0))
+    # Presets are independent and seeded, so running them in parallel writes the same files. Longest first.
+    from concurrent.futures import ProcessPoolExecutor
+    order = sorted(range(len(tasks)), key=lambda i: -(tasks[i][4] * (1 + 6 * bool(tasks[i][7]))))
+    with ProcessPoolExecutor(max_workers=int(os.environ.get("TPS_EXPORT_JOBS", os.cpu_count() or 1))) as pool:
+        futures = {i: pool.submit(preset_result, *tasks[i][:7], paired_runs=tasks[i][7]) for i in order}
+        for i, task in enumerate(tasks):   # collected in the original order, so presets.json is unchanged
+            result = futures[i].result()
+            unit_id, _, scenario, recovery = task[:4]
+            (data / f"preset_{result['id']}.json").write_text(json.dumps(result, separators=(",", ":")) + "\n")
+            index["presets"].append({"id": result["id"], "unit": unit_id, "scenario": scenario, "recovery": recovery,
+                                     "weeks_meeting_every_requirement": result["kpis"]["weeks_meeting_every_requirement"]})
     preferred = [p for p in index["presets"] if p["scenario"] == "baseline" and p["recovery"] == "spares"]
     index["default"] = next((p["id"] for p in preferred if p["unit"] == DEFAULT_UNIT), preferred[0]["id"] if preferred else None)
     (data / "presets.json").write_text(json.dumps(index, indent=1) + "\n")
     changelog = ROOT / "CHANGELOG.md"
     entries = parse_changelog(changelog.read_text(encoding="utf-8")) if changelog.exists() else []
     (data / "changelog.json").write_text(json.dumps(entries, indent=1) + "\n")
+    (data / "backtest.json").write_text("null\n")   # the public site has no backtest [B-6]; the private door overwrites this
 
     if include_engine:   # what Run ▸ needs: the engine for Pyodide and the public configs
         bundle_stamp = f'"""Build stamp written by scripts/export_site.py."""\nCOMMIT = {commit!r}\nBUILT_AT = {built_at!r}\n'
@@ -274,7 +294,7 @@ def stamp_files(out: Path, commit: str) -> None:
     tag = "".join(ch for ch in commit if ch.isalnum())[:12] or "dev"
     index = out / "index.html"
     html = index.read_text(encoding="utf-8")
-    for ref in ('href="brand/css/brand.css"', 'href="styles.css"', 'src="app.js"', 'src="site.js"', 'src="tour.js"'):
+    for ref in ('href="brand/css/brand.css"', 'href="styles.css"', 'src="app.js"', 'src="results.js"', 'src="planner.js"', 'src="site.js"', 'src="tour.js"'):
         html = html.replace(ref, ref[:-1] + f'?v={tag}"')
     index.write_text(html, encoding="utf-8")
     app = out / "app.js"

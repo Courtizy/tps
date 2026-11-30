@@ -132,9 +132,21 @@ def _share(value: Any) -> bool:
     return _num(value) and 0 <= value <= 1
 
 
+def _canonical(obj: Any) -> Any:
+    """Whole-number floats as ints: a browser writes 1.0 as 1, so a record that passed through
+    JavaScript must hash the same as the one Python wrote [A-1]."""
+    if isinstance(obj, float) and obj.is_integer():
+        return int(obj)
+    if isinstance(obj, dict):
+        return {k: _canonical(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_canonical(v) for v in obj]
+    return obj
+
+
 def fingerprint(obj: Any) -> str:
-    """SHA-256 of canonical JSON (key order and spacing ignored)."""
-    text = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    """SHA-256 of canonical JSON (key order, spacing and 1.0 vs 1 ignored)."""
+    text = json.dumps(_canonical(obj), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 

@@ -268,7 +268,7 @@
 
     <section class="results" aria-labelledby="results-heading">
       <h2 id="results-heading" class="visually-hidden">Results</h2>
-      <div id="run-side" class="card run-side" aria-live="polite"></div>
+      <div id="run-side" class="card run-side"></div>
       <div id="run-full" hidden></div>
       <details id="run-advanced" class="card rx-advanced no-print">
       <summary><strong>Analyst tools</strong><span class="note"> · all the numbers, watch a week, pattern search, backtest and run history</span></summary>
@@ -279,7 +279,7 @@
 
       <section id="backtest" class="card no-print" data-views="plan ana" aria-labelledby="bt-h">
         <h2 id="bt-h">Check the model against past weeks</h2>
-        <p class="note">Load your unit's history: one row per flying day with planned and flown sorties by go, spares, breaks, aborts, and fixes within each window. Each week is predicted from the plan and the rates of the weeks before it, then compared with what happened. <strong>Your file is read in this browser and never uploaded.</strong> Use public or synthetic history only on this site; real unit history belongs in the private version run on your own machine.</p>
+        <p class="note"><strong>Synthetic or public history only on this site.</strong> Load a history file: one row per flying day with planned and flown sorties by go, spares, breaks, aborts, and fixes within each window. Each week is predicted from the plan and the rates of the weeks before it, then compared with what happened. <strong>Your file is read in this browser and never uploaded.</strong> Use public or synthetic history only on this site; real unit history belongs in the private version run on your own machine.</p>
         <div class="row-fields">
           <label class="field">History file (CSV)
             <input id="bt-file" type="file" accept=".csv,text/csv">

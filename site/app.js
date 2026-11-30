@@ -15,7 +15,7 @@ const COVERAGE = [
 const COMPONENT_NAMES = {
   every_day_flown: "Every day's planned sorties flown",
   meets_required_sorties: "Required weekly sorties met",
-  aircraft_ready_every_day: "Front-line aircraft ready every day",
+  aircraft_ready_every_day: "Enough aircraft ready for each day’s lines and spares",
   plan_within_commit: "Plan within commit every day",
   next_monday_recovery: "Enough aircraft ready next Monday",
   backlog_within_limit: "Repair backlog within limit",
@@ -61,20 +61,25 @@ function el(tag, attrs = {}, ...children) {
 /* ------------------------------------------------------------ workers */
 class PythonWorker {
   constructor() {
-    this.worker = new Worker("worker.js");
     this.pending = new Map();
     this.next = 1;
-    this.worker.onmessage = (event) => {
+  }
+  // The worker (and Pyodide with it) starts on the first request, so pages that never run the model never download it.
+  get worker() {
+    if (this._worker) return this._worker;
+    this._worker = new Worker("worker.js");
+    this._worker.onmessage = (event) => {
       const { id, ok, result, error } = event.data;
       const job = this.pending.get(id);
       if (!job) return;
       this.pending.delete(id);
       ok ? job.resolve(result) : job.reject(new Error(error));
     };
-    this.worker.onerror = (event) => {
+    this._worker.onerror = (event) => {
       for (const job of this.pending.values()) job.reject(new Error(event.message || "The model worker stopped."));
       this.pending.clear();
     };
+    return this._worker;
   }
   request(type, payload = {}) {
     const id = this.next++;
@@ -389,7 +394,7 @@ function updateSummaries() {
 
 function setPlanCollapsed(collapsed) {
   document.body.classList.toggle("plan-collapsed", collapsed);
-  if (!collapsed) $("plan-heading").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!collapsed) $("plan-heading").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
 function tempoBlock() {
@@ -542,7 +547,9 @@ async function runPlan() {
   } finally {
     setBusy(false);
     // The leadership view tests fixes as soon as a run finishes.
-    if (lastRecord && ["lead", "ana"].includes(currentView())) autoInsights(lastRecord, currentView());
+    // Fix testing is heavy; it runs on its own only when Analyst tools are open (Full result has a button for it).
+    const tools = document.getElementById("run-advanced");
+    if (lastRecord && tools && tools.open && ["lead", "ana"].includes(currentView())) autoInsights(lastRecord, currentView());
   }
 }
 
@@ -558,7 +565,7 @@ function svg(tag, attrs = {}, ...children) {
 }
 
 const CAUSES = [
-  ["lost_abort_uncovered", "Ground aborts used up the spares"],
+  ["lost_abort_uncovered", "Ground abort, no spare left"],
   ["lost_turn_short", "No aircraft back in time for a turn"],
   ["lost_first_go_short", "Day started short of aircraft"],
 ];
@@ -769,7 +776,7 @@ async function runVariants(record, variants, iterations, onProgress) {
   await Promise.all(pool.map(async (worker) => {
     while (next < sweep.jobs.length) {
       const job = sweep.jobs[next++];
-      // Every variant uses the seed of the run on screen, so differences come from the change, not luck.
+      // Every variant uses the seed of the run on screen. The engine draws from one stream, so pairing only holds for the first weeks.
       const result = await worker.request("run", { config: JSON.stringify(job.config), iterations, seed: record.seed });
       if (result.errors) throw new Error(`"${job.label}" couldn't run: ${result.errors.join(" ")}`);
       results[job.index] = { ...variants[job.index], record: result };
@@ -816,7 +823,7 @@ function renderFixes(record) {
     );
   };
   $("fixes-out").replaceChildren(
-    el("div", { class: "table-wrap" }, el("table", { class: "data-table fixes-table" },
+    el("div", { class: "table-wrap fixes-wrap" }, el("table", { class: "data-table fixes-table" },
       el("thead", {}, el("tr", {}, ["Change", "Type", "Success", "Effect", "95% range", "Trade-off"].map((t) => el("th", { text: t })))),
       el("tbody", {}, row(results[0], true), ranked.map((item) => row(item, false))),
     )),
@@ -1132,7 +1139,7 @@ function renderBrief(record) {
   const weekend = facts.weekend_hours || {};
   const hours = (h) => (h === undefined ? "24 hr" : h === 0 ? "none" : `${h} hr`);
   const cost = [
-    row("Front line", `up to ${facts.max_front_line ?? "?"} of ${facts.commit ?? "?"} committed aircraft`),
+    row("Lines + spares", `up to ${facts.max_front_line ?? "?"} of ${facts.commit ?? "?"} committed aircraft`),
     row("Spares", `${facts.spares_per_week ?? 0} scheduled a week, ${m.reported.mean_spare_sorties_per_week.toFixed(1)} flown`),
     row("2407 adds", facts.allow_2407_adds ? `${m.reported.mean_2407_adds_per_week.toFixed(1)} a week` : "not allowed"),
     row("Weekend repairs", `Sat ${hours(weekend.Sat)}, Sun ${hours(weekend.Sun)}`),
@@ -1377,7 +1384,7 @@ function renderReplicates(record) {
    week is the same week, so there is no range to give. */
 function ciText(m) {
   if (m.deterministic) return "Every simulated week is the same week in this mode (events evenly spread, fix times matched exactly), so there's no simulation range.";
-  return `Simulation precision: the true rate for these inputs is between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
+  return `Simulation precision: with these inputs exactly, the share is very likely between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
 }
 
 function analystEvidence(record) {
@@ -1704,7 +1711,7 @@ function renderSeason() {
         el("td", { text: m.month }), el("td", { class: "num", text: pctText(m.success, 1) }),
         el("td", { class: "num", text: `${pctText(m.ci95[0])}–${pctText(m.ci95[1])}` }),
         el("td", { text: m.weakest_day || "None" }),
-        el("td", { text: m.main_cause ? { lost_abort_uncovered: "aborts use up spares", lost_turn_short: "no aircraft back for a turn", lost_first_go_short: "day starts short" }[m.main_cause] : "None" }),
+        el("td", { text: m.main_cause ? { lost_abort_uncovered: "ground abort, no spare left", lost_turn_short: "no aircraft back for a turn", lost_first_go_short: "day starts short" }[m.main_cause] : "None" }),
         el("td", { text: seasonConditions(m, flagText).join("; ") || "Base week" })))))),
   );
 }
@@ -1739,7 +1746,7 @@ window.showPrecomputed = (record, insights) => {
 function showRecord(record) {
   lastRecord = record;
   renderResult(record);
-  $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
 function renderResult(record) {
@@ -1946,6 +1953,9 @@ async function takePending() {
   if (!pending) return false;
   window.tpsPendingConfig = null;
   loadConfig(pending.config);
+  // Same seed and length as the example, so the comparison shows the change, not seed noise.
+  if (pending.seed !== undefined) $("seed").value = String(pending.seed);
+  if (pending.weeks && [...$("iterations").options].some((o) => o.value === String(pending.weeks))) { $("iterations").value = String(pending.weeks); if (!busy) $("run").textContent = `Simulate ${whole(pending.weeks)} weeks`; }
   if (window.TPSPlanner) window.TPSPlanner.onLoad(pending.result);
   return true;
 }

@@ -1,42 +1,42 @@
 {
   "synthetic_3go": {
     "engine_digest": {
-      "11": "d232a10b23edcdf7327d6ecb1884c06b6b2243cd686d02d62a99cb5085650391",
-      "2026": "6f3492f33503de28b53bb47dabf0d4a7929575f38e60ebba7b0b6b2b7bbf9451"
+      "11": "cbad9237e4aa091db3b2d6bbb410cde09d5d70ab224ff8d8a12602ef512c6996",
+      "2026": "7ac3259c266b83521c89fee6ce4ce910bca73bdca79af758f9b842d822f1ee00"
     },
     "probability_success": {
-      "11": 0.773,
-      "2026": 0.737
+      "11": 0.741,
+      "2026": 0.731
     }
   },
   "synthetic_4go": {
     "engine_digest": {
-      "11": "c8d814e5dee5d7105031a77d4f5fbba15d77265800b447ba3e16a0dcc0c9333d",
-      "2026": "b3939fbceeed0c4e0ccda97d2702a1c1ef3bc070806b83d1430c6cbdd8080e6a"
+      "11": "a6103ac3e3e60379e7bf2469d2c746a1b18ebfac611dc13c1b66ddfaa1f12941",
+      "2026": "bf55835fd3ce0174751c9ecd106dfd38a49b810fdf6a5e25baf6db705b346eae"
     },
     "probability_success": {
-      "11": 0.847,
-      "2026": 0.847
+      "11": 0.816,
+      "2026": 0.839
     }
   },
   "synthetic_week": {
     "engine_digest": {
-      "11": "9939eff79de4ef86d2eaba5bef15cb7935f6347bf485fdd775bc6f98c593301d",
-      "2026": "0b3c8dc5248e8afca2f9d9e4c35cd7e99b634347614ab5cead63e7208423db22"
+      "11": "ae6a42c545941ab9bf9cd53074934f8b0a01b3e402ac6a68d4d21bc0c185f70c",
+      "2026": "74e57c1643544ee8b5cb9e9040425b01af40bbbab341262ae2857278f4438f5a"
     },
     "probability_success": {
-      "11": 0.937,
-      "2026": 0.922
+      "11": 0.913,
+      "2026": 0.914
     }
   },
   "two_go_unit": {
     "engine_digest": {
-      "11": "28453c8179629ef71bf710caccf9846662e81c5ba07d9e290a16c522a45615dc",
-      "2026": "c8715228e3bf0441bad78b173c7ee9c92346eaa1d617ca91710462f130c10b4d"
+      "11": "cf05a1e18d664c00cfda4c25dce127e6c8f74d0ecd47705c614e620215c0aa0b",
+      "2026": "bddafc95a8197b83d65c39b2e007d5d809edc587e9028a2b03e3f81cbe4e7675"
     },
     "probability_success": {
-      "11": 0.262,
-      "2026": 0.235
+      "11": 0.245,
+      "2026": 0.251
     }
   }
 }

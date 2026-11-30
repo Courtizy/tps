@@ -35,6 +35,7 @@
     let m;
     if ((m = L.match(/^One more spare on (\w+)$/))) return { name: `+1 spare on ${DAY[m[1]] || m[1]}`, sub: "" };
     if (L === "One more spare every day") return { name: "+1 spare each day", sub: "One more spare on every flying day" };
+    if (L === "One more spare where commit allows") return { name: "+1 spare where commit allows", sub: "Days already at commit are left as they are" };
     if ((m = L.match(/^One fewer sortie on (\w+)'s last go$/))) {
       const plan = (cfg.schedule || {})[m[1]] || {};
       const goes = ["first_go", "second_go", "third_go", "fourth_go"].map((k) => plan[k] || 0);
@@ -110,7 +111,7 @@
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
         p.recovery === "flex" ? row("2407 adds", "allowed") : null),
-      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement }; } }));
+      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement, seed: p.simulation.seed, weeks: p.simulation.runs_used }; } }));
   }
 
   /* ------------------------------------------------------------ 1 · the answer */
@@ -135,7 +136,10 @@
       ["A day falls short of its schedule", 1 - c.every_day_flown, true],
       [`Fewer than ${required} sorties flown in the week`, 1 - c.meets_required_sorties, false],
       ["Too few jets ready next Monday", m.recovery.share_short, false],
-    ];
+      ["Too few jets ready for a day's lines and spares", 1 - (c.aircraft_ready_every_day ?? 1), false],
+      ["A day planned above commit", 1 - (c.plan_within_commit ?? 1), false],
+      ["Repair backlog over the limit", 1 - (c.backlog_within_limit ?? 1), false],
+    ].filter((w, i) => i < 3 || w[1] >= 0.005);
     const worst = Math.max(...ways.map((w) => w[1]));
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-answer" },
       h("div", { class: "rx-sec__top" },
@@ -149,14 +153,15 @@
           h("div", { class: "rx-headline" },
             h("span", { class: "rx-headline__num num", text: pct(share, 1) }),
             h("span", { class: "rx-headline__text" }, "of simulated weeks", h("br"), "meet every requirement")),
-          h("p", { class: "rx-muted", text: `The true rate is very likely between ${(k.ci95[0] * 100).toFixed(1)} and ${(k.ci95[1] * 100).toFixed(1)} · about ${plural(failPerYear, "week")} a year fail` }),
+          h("p", { class: "rx-muted", text: `With these inputs, very likely ${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}% · about ${plural(failPerYear, "week")} a year fail` }),
           h("span", { class: `pill rx-bar-pill ${below ? "is-below" : "is-above"}`, text: below ? "▲ Below the 85% bar" : "✓ Meets the 85% bar" })),
         weekGrid(share)),
       h("div", { class: "rx-rows" },
         h("h2", { class: "rx-sub" }, "Ways a week fails ", h("span", { class: "rx-muted", text: `(of the ${100 - Math.round(share * 100)} in 100)` })),
         ways.map(([label, v, isDay]) => h("div", { class: `rx-row${v === worst && v > 0.05 ? " is-top" : ""}` },
           h("span", {}, v === worst && v > 0.05 ? h("span", { class: "rx-warn", text: "▲ " }) : null, label),
-          h("span", { class: "num", text: inHundred(v) })))),
+          h("span", { class: "num", text: inHundred(v) }))),
+        h("p", { class: "rx-small rx-muted", text: "One week can fail in more than one way, so these can add up to more than the total." })),
       h("p", { class: "rx-plain" },
         `${pct(m.goes.sortie_generation_effectiveness)} of planned sorties fly. The unit flies its ${required} required sorties in ${Math.round(c.meets_required_sorties * 100)} weeks of 100, but flies every planned sortie in only ${Math.round(c.every_day_flown * 100)}.`));
   }
@@ -185,7 +190,9 @@
 
   function dayChart(p) {
     const days = p.days;
-    const W = 640, H = 230, left = 34, right = 10, top = 12, bottom = 44;
+    // Phones get a narrower drawing so every day fits the width at a readable size, with no sideways scroll.
+    const narrow = window.matchMedia("(max-width: 600px)").matches;
+    const W = narrow ? 340 : 640, H = narrow ? 250 : 230, left = narrow ? 30 : 34, right = narrow ? 4 : 10, top = 12, bottom = 44;
     const yMax = Math.max(4, Math.ceil(Math.max(...days.map((d) => Math.max(d.available_p90, d.needed))) + 1));
     const step = (W - left - right) / days.length;
     const x = (i) => left + step * (i + 0.5);
@@ -201,6 +208,7 @@
     const svgEl = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Jets ready each day against what the day needs. Choose a day for its detail.` },
         ticks.map((v) => s("g", {}, s("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), class: "rx-gridline" }),
           s("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "rx-axis" }, String(v)))),
+        narrow ? s("text", { x: left - 4, y: H - 8, "text-anchor": "end", class: "rx-axis" }, "miss") : null,
         days.map((d, i) => {
           const g = s("g", { class: "rx-col", tabindex: "0", role: "button", "aria-pressed": "false",
             "aria-label": `${d.day}: ${d.available_p50} ready typically, ${d.needed} needed, misses its schedule in ${Math.round((1 - d.p_day_met) * 100)}% of weeks` },
@@ -208,9 +216,9 @@
             s("rect", { x: x(i) - step * 0.17, y: y(d.available_p90), width: step * 0.34, height: Math.max(2, y(d.available_p10) - y(d.available_p90)), rx: 3, class: "rx-range" }),
             s("circle", { cx: x(i), cy: y(d.available_p50), r: 4, class: "rx-mid" }),
             s("line", { x1: x(i) - step * 0.36, x2: x(i) + step * 0.36, y1: y(d.needed), y2: y(d.needed), class: "rx-need" }),
-            s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: d === worst ? "rx-day is-worst" : "rx-day" }, d.day === "Next Mon" ? "Next Mon" : d.day),
+            s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: `${d === worst ? "rx-day is-worst" : "rx-day"}${narrow && d.day === "Next Mon" ? " rx-day--sm" : ""}` }, d.day),
             s("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: d === worst ? "rx-miss is-worst" : "rx-miss" },
-              d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`));
+              narrow ? `${Math.round((1 - d.p_day_met) * 100)}%` : d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`));
           g.addEventListener("mouseenter", () => pick(i));
           g.addEventListener("focus", () => pick(i));
           g.addEventListener("click", () => pick(i));
@@ -281,6 +289,8 @@
 
   /* ------------------------------------------------------------ 3 · what to change */
   const GROUPS = [["helps", "✓ Clearly helps"], ["little", "≈ Little or no effect"], ["more", "? Needs more runs"], ["worse", "✕ Makes it worse"]];
+  // One run per change (a Planner run) has no interval, so it can't say "clearly" [L-4].
+  const ONE_RUN_GROUPS = [["helps", "▲ Higher on this run"], ["little", "≈ Within a point on this run"], ["more", "? Needs more runs"], ["worse", "▼ Lower on this run"]];
 
   function fixRows(p) {
     const base = p.record.metrics, b0 = base.probability_success * 100;
@@ -305,7 +315,7 @@
     const best = fixes.filter((f) => f.label !== "Allow 2407 adds" && f._group === "helps")[0];
     const row = (f) => {
       const n = changeName(f, cfg);
-      const goal = f._rate >= BAR * 100;
+      const goal = b0 < BAR * 100 && f._rate >= BAR * 100;
       const iv = f._low === null ? "one seed" : (f._low === f._high ? "0 on every run" : `95%: ${pts(f._low)} to ${pts(f._high)}`);
       const lo = X(Math.min(b0, f._rate)), wid = Math.abs(X(f._rate) - X(b0));
       const deltas = f.paired && f.paired.deltas ? f.paired.deltas : null;
@@ -361,16 +371,18 @@
         h("span", { class: "rx-lev__plot rx-lev__ticks num" }, [0, 25, 50, 75, 100].map((v) => h("span", { style: `left:${X(v)}px`, text: String(v) }))),
         h("span", { class: "rx-small rx-right", text: "% of weeks" })),
       h("div", { class: "rx-levs", style: `--today:${X(b0)}px;--bar:${X(85)}px` },
-        GROUPS.map(([g, title]) => {
+        (paired ? GROUPS : ONE_RUN_GROUPS).map(([g, title]) => {
           const list = fixes.filter((f) => f._group === g);
           if (!list.length) return null;
           return h("div", { class: "rx-group" }, h("strong", { class: `rx-group__title g-${g}`, text: title }), list.map(row),
             g === "helps" && best ? h("p", { class: "rx-small rx-best" }, "Best within the unit’s control: ", h("strong", { text: changeName(best, cfg).name }), ` (${Math.round(best._rate)}%).`) : null);
         })),
-      margins.length ? h("div", { class: "rx-take" },
+      margins.length && b0 < BAR * 100 ? h("div", { class: "rx-take" },
         h("strong", { text: "To reach 85% by changing one rate" }),
         h("ul", {},
-          one.map((m) => h("li", {}, `${m.label}: `, h("strong", { class: "num", text: pct(m.current, 1) }), " down to ", h("strong", { class: "num", text: pct(m.value, 1) }), ".")),
+          one.map((m) => m.input === "fix_speed"
+            ? h("li", {}, "Fix rates: ", h("strong", { class: "num", text: `${Math.round(m.value * 100)}%` }), " of today’s speed.")
+            : h("li", {}, `${m.label}: `, h("strong", { class: "num", text: pct(m.current, 1) }), m.value > m.current ? " up to " : " down to ", h("strong", { class: "num", text: pct(m.value, 1) }), ".")),
           none.length ? h("li", { text: `${none.map(label).join(", ").replace(/, ([^,]*)$/, " or $1")} rates: none.`.replace(/^./, (c) => c.toUpperCase()) }) : null,
           h("li", { text: "What works: an aircraft ready to cover a loss." }))) : null);
   }
@@ -437,7 +449,7 @@
     const testCard = h("section", { class: "card rx-sec" },
       h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
-      h("p", { class: "rx-muted", text: "Runs each change on the same draws as your run, one seed each. Takes a minute or two in this browser." }),
+      h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
     target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, howSure(p)));
   }

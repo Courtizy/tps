@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.14**
+**Turn Pattern Sustainability, model `tps` 0.15**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -404,7 +404,7 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 
 ### L-1: Testing fixes
 **Source:** Model choice. DAFI 21-101 ¶1.3.3 calls for helping units assess shortfalls and build action plans.
-**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and weekend recovery at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours. Each change runs on **the same seed** as the original, so differences come from the change, not luck. Each lists its trade-off, including when a change raises next Monday's recovery target.
+**Rule:** From a finished run, the model builds changes a planner could make: one more spare on the weakest day, one fewer sortie on its last go, one more spare every day, allowing 2407 adds, and weekend recovery at 8, 12 and 24 hours a day (one 8-hour shift, one 12-hour shift, two 12-hour shifts), each where it adds hours. A spare is only added on a day that stays within commit, because a day above commit fails every week (M-1); when some days are already at commit, the every-day change becomes "one more spare where commit allows" and names the days it skips. Each change runs on **the same seed** as the original, and each week on the same stream (A-6), so the two runs meet the same luck week by week. Each lists its trade-off, including when a change raises next Monday's recovery target.
 **Code:** `L3_levers/levers.py` → `build_levers`.
 **Test:** `test_levers_are_valid_configs_with_costs`.
 
@@ -516,6 +516,12 @@ $$seed_i = \mathrm{SHA256}(\text{"tps-sweep:"} \,\|\, seed \,\|\, \text{":"} \,\
 **Code:** `L3_levers/sweep.py` → `derive_seed`.
 **Test:** `test_derived_seeds_are_stable_and_distinct`.
 
+### A-6: A random stream for each week
+**Source:** Model choice; common random numbers (Law, *Simulation Modeling and Analysis*, ch. 11).
+**Rule:** Week *i* of a run on seed *s* draws from its own stream, seeded with *s* · 2^20 + *i* (runs are capped at 200,000 weeks, below 2^20, so no two seeds share a stream). A change that alters how many draws one week makes leaves every other week's draws as they were, so the plan and a changed plan meet the same luck week by week and paired comparisons (L-1, L-3) remove most of the noise they share. Before version 0.15.0 one stream ran through the whole run, and a change put the two runs out of step within the first 10 to 20 weeks.
+**Code:** `L1_engine/engine.py` → `week_rng`; `L4_evidence/runs.py` → `simulate`.
+**Test:** `test_a_change_leaves_other_weeks_draws_alone`.
+
 ### A-3: The fast engine matches the reference
 **Source:** Model choice.
 **Rule:** `engine.py` must give identical results to `reference.py` for the same seed, across randomized scenarios covering every mode and option.
@@ -546,7 +552,7 @@ $$seed_i = \mathrm{SHA256}(\text{"tps-sweep:"} \,\|\, seed \,\|\, \text{":"} \,\
 
 ### X-2: Replaying any week exactly
 **Source:** Model choice.
-**Rule:** To replay week *k* of a run, the fast engine runs the first *k* − 1 weeks from the run's seed, which leaves the random draws exactly where the original run had them, then the readable engine plays week *k* with the recorder on. The replay is checked against the fast engine's result for the same week. No results change, so every existing run record can be replayed.
+**Rule:** To replay week *k* of a run, the readable engine plays week *k* on that week's own stream (A-6) with the recorder on, so no earlier week has to run first. The replay is checked against the fast engine's result for the same week. Recording changes no results, so every run record from version 0.15.0 on can be replayed.
 **Code:** `L1_engine/replay.py` → `replay`.
 **Test:** `test_replay_matches_the_original_run`.
 

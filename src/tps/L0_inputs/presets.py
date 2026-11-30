@@ -79,5 +79,9 @@ def scenario_config(base: dict[str, Any], scenario: str, recovery: str) -> dict[
         config.setdefault("rules", {})["spare_rate"] = SPARE_RATES[recovery]
         for day in config.get("schedule", {}).values():
             day.pop("spares", None)   # typed spare counts would override the rate
-    config["name"] = f"{base.get('name', 'Unit')}: {SCENARIOS[scenario][0]}, {RECOVERY[recovery][0].lower()}"
+    covered = RECOVERY[recovery][0].lower()
+    if recovery == "spares" and not config.get("rules", {}).get("spare_rate") \
+            and not any(day.get("spares") for day in config.get("schedule", {}).values()):
+        covered = "no spares scheduled"
+    config["name"] = f"{base.get('name', 'Unit')}: {SCENARIOS[scenario][0]}, {covered}"
     return config

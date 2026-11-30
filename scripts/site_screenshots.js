@@ -8,15 +8,20 @@ const OUT = `${__dirname}/../site/img`;
 (async () => {
   const browser = await chromium.launch();
   const desk = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: "dark" });
-  const shot = async (page, name, sel, height) => {
+  // Clip from the top of `sel` down to the bottom of `until` (default: all of `sel`), so a shot ends at a
+  // clean edge instead of halfway through a row.
+  const shot = async (page, name, sel, until) => {
     // Sticky bars would land in the middle of a full-page clip.
-    await page.addStyleTag({ content: ".app-tabs, .rx-side, .run-side { position: static !important; }" });
-    const el = await page.$(sel);
-    await el.scrollIntoViewIfNeeded();
-    const box = await el.boundingBox();
-    const y = box.y + (await page.evaluate(() => window.scrollY));
+    await page.addStyleTag({ content: ".app-tabs, .rx-side, .run-side, .brand-header { position: static !important; }" });
+    await page.waitForTimeout(200);
+    const box = await page.evaluate(([sel, until]) => {
+      const el = document.querySelector(sel), r = el.getBoundingClientRect();
+      const nodes = !until ? [el] : until.startsWith("(") ? [].concat(eval(until)()) : [...document.querySelectorAll(until)];
+      const ends = nodes.map((n) => n.getBoundingClientRect().bottom);
+      return { x: r.x, y: r.y + window.scrollY, width: r.width, bottom: Math.max(...ends) + window.scrollY };
+    }, [sel, typeof until === "function" ? until.toString() : until || null]);
     await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true,
-      clip: { x: box.x, y, width: box.width, height: Math.min(box.height, height || box.height) } });
+      clip: { x: box.x, y: box.y, width: box.width, height: Math.ceil(box.bottom - box.y + 18) } });
   };
   const planner = async (page, spare, weeks) => {
     await page.goto(`${BASE}/#results`); await page.waitForSelector(".rx-ki__run");
@@ -33,16 +38,20 @@ const OUT = `${__dirname}/../site/img`;
   };
 
   await desk.goto(`${BASE}/#results`); await desk.waitForSelector(".rx-sec"); await desk.waitForTimeout(800);
-  await desk.screenshot({ path: `${OUT}/results.png` });
-  await shot(desk, "why", ".rx-sec:has(#rx-why)", 760);
-  await shot(desk, "change", ".rx-sec:has(#rx-fix)", 760);
+  // Only the answer beside the example and key inputs; hide the sections below for this one shot.
+  const later = await desk.addStyleTag({ content: ".rx-main > .rx-sec:not(:has(#rx-answer)), .rx-main > :not(.rx-sec) { display: none !important; }" });
+  await shot(desk, "results", "body", ".rx-sec:has(#rx-answer), .rx-side");
+  await later.evaluate((n) => n.remove());
+  await shot(desk, "why", ".rx-sec:has(#rx-why)", ".rx-daypanel");
+  // The first group of changes, ending after its last row.
+  await shot(desk, "change", ".rx-sec:has(#rx-fix)", () => document.querySelector(".rx-sec:has(#rx-fix) .rx-group"));
 
   await planner(desk, null, 0);
   await desk.click('[data-goto="2"]'); await desk.waitForTimeout(300);
-  await shot(desk, "planner", "main.layout", 760);
+  await shot(desk, "planner", "main.layout", ".plan, #run-side, #run-advanced");
   await planner(desk, 10, 10000);
   await desk.evaluate(() => window.scrollTo(0, 0));
-  await shot(desk, "run", "main.layout", 760);
+  await shot(desk, "run", "main.layout", ".plan, #run-side, #run-advanced");
 
   // Scroll so the element sits just under the sticky tab bar.
   const top = async (page, find) => { await page.evaluate((src) => { const el = eval(src)(); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 12, behavior: "instant" }); }, find.toString()); await page.waitForTimeout(400); };
@@ -58,3 +67,6 @@ const OUT = `${__dirname}/../site/img`;
   await phone.screenshot({ path: `${OUT}/p-run.png` });
   await browser.close();
 })();
+// After taking them, convert to WebP (about a quarter of the size), e.g.:
+// python3 -c "from PIL import Image; import glob; [Image.open(f).save(f[:-4]+'.webp', 'WEBP', quality=82, method=6) for f in glob.glob('site/img/*.png')]"
+// then delete the PNGs.

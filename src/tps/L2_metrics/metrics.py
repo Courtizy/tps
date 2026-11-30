@@ -13,7 +13,16 @@ A week succeeds only if it:
 from __future__ import annotations
 
 from math import ceil, floor, sqrt
-from statistics import mean, median
+from statistics import mean as _stat_mean, median
+
+
+def mean(values):
+    """statistics.mean, exact and much faster for whole numbers (same value and type it returns)."""
+    values = values if isinstance(values, list) else list(values)
+    if values and set(map(type, values)) == {int}:
+        total, n = sum(values), len(values)
+        return total // n if total % n == 0 else total / n
+    return _stat_mean(values)
 from typing import Any
 
 from tps.L0_inputs.rules import risk_band
@@ -22,7 +31,7 @@ Z95 = 1.959963984540054
 FAILURE_WORDS = {
     "Daily Schedule Miss": "a day's planned sorties aren't all flown",
     "Sortie Shortfall": "the week falls short of required sorties",
-    "Aircraft Availability": "too few aircraft are ready for a day's front line",
+    "Aircraft Availability": "too few aircraft are ready for a day's lines and spares",
     "TTP Commit": "a day's plan is above commit",
     "Recovery": "too few aircraft are ready for next Monday",
     "Repair Backlog": "the repair backlog is above its limit",
@@ -150,13 +159,14 @@ def _counts(values) -> dict[str, int]:
 
 def summarize(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...], all_days: tuple[str, ...],
               sute_target: float | None = None, sute_ceiling: float | None = None,
-              sute_basis: str = "sute", deterministic: bool = False) -> dict[str, Any]:
+              sute_basis: str = "sute", deterministic: bool = False, scores: list | None = None) -> dict[str, Any]:
     """Metrics for a run. Contains no timestamps, so it can be fingerprinted.
 
     deterministic: every simulated week is the same week (events evenly spread and fix
     times matched exactly), so there is no sampling error and no 95% range to report:
     a Wilson interval would claim the precision of n independent weeks that don't exist [M-4]."""
-    scores = [score_week(days, week, flying_days) for days, week in weeks]
+    if scores is None:
+        scores = [score_week(days, week, flying_days) for days, week in weeks]
     n = len(scores)
     wins = sum(s["succeeds"] for s in scores)
     p = wins / n

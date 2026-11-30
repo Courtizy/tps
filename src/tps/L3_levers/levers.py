@@ -36,14 +36,13 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
 
     if weakest:
         plan = scenario.schedule[weakest]
-        if plan.first_go:
+        if plan.first_go and not over_commit(plan, 1):   # a day above commit fails every week [L-1]
             variants.append({
                 "label": f"One more spare on {weakest}",
                 "group": "maintenance",
                 "patch": {"schedule": {weakest: {"spares": day_spares(plan, rules) + 1}}},
                 "kind": "lever",
-                "cost": f"1 more aircraft on the {weakest} front line" + (" (above commit)" if over_commit(plan, 1) else "")
-                + raises_target([plan]),
+                "cost": f"1 more committed aircraft on {weakest} (lines + spares)" + raises_target([plan]),
             })
         goes = [g for g in plan.goes if g]
         if len(goes) > 1:
@@ -60,15 +59,18 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                     if sum(p.daily_sorties for p in scenario.schedule.values()) - 1 < scenario.required_sorties else ""),
             })
     flying_plans = {d: scenario.schedule[d] for d in days if scenario.schedule[d].first_go}
-    if flying_plans:
-        above = any(over_commit(p, 1) for p in flying_plans.values())
+    room = {d: p for d, p in flying_plans.items() if not over_commit(p, 1)}   # only where commit allows [L-1]
+    if room:
+        every = len(room) == len(flying_plans)
+        skipped = [d for d in flying_plans if d not in room]
         variants.append({
-            "label": "One more spare every day",
+            "label": "One more spare every day" if every else "One more spare where commit allows",
             "group": "maintenance",
-            "patch": {"schedule": {d: {"spares": day_spares(p, rules) + 1} for d, p in flying_plans.items()}},
+            "patch": {"schedule": {d: {"spares": day_spares(p, rules) + 1} for d, p in room.items()}},
             "kind": "lever",
-            "cost": "1 more aircraft on each day's front line" + (" (above commit on some days)" if above else "")
-            + raises_target(list(flying_plans.values())),
+            "cost": ("1 more committed aircraft every day (lines + spares)" if every else
+                     f"1 more committed aircraft on {len(room)} of {len(flying_plans)} days; {', '.join(skipped)} already at commit")
+            + raises_target(list(room.values())),
         })
     if not scenario.options.allow_2407_adds:
         variants.append({

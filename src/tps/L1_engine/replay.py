@@ -8,11 +8,10 @@ did, the story in plain words, and the chain of events behind a failure.
 """
 from __future__ import annotations
 
-from random import Random
 from typing import Any
 
 from tps.L1_engine import reference
-from tps.L1_engine.engine import compile_plan, coverage_by_day, run_compiled_week
+from tps.L1_engine.engine import compile_plan, coverage_by_day, run_compiled_week, week_rng
 from tps.L2_metrics.metrics import score_week
 from tps.L0_inputs.schemas import clock_hours, day_starts, launch_clock, load_scenario, military
 
@@ -36,9 +35,10 @@ def clock(hours: float, all_days: tuple[str, ...], first_launch: str | None) -> 
 
 
 # ---------------------------------------------------------------- choosing weeks
-def pick_weeks(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...]) -> dict[str, int | None]:
+def pick_weeks(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...], scores: list | None = None) -> dict[str, int | None]:
     """Weeks worth watching: typical, typical failure, worst, and failed only at recovery [X-3]."""
-    scores = [score_week(days, week, flying_days) for days, week in weeks]
+    if scores is None:
+        scores = [score_week(days, week, flying_days) for days, week in weeks]
     if not scores:
         return {}
     flown = sorted(s["total_sorties"] for s in scores)
@@ -64,14 +64,9 @@ def replay(config: dict[str, Any], seed: int, week_index: int) -> dict[str, Any]
     if not 0 <= week_index < MAX_REPLAY_WEEK:
         raise ValueError(f"week must be between 1 and {MAX_REPLAY_WEEK:,}")
     plan = compile_plan(scenario)
-    rng = Random(seed)
-    for _ in range(week_index):
-        run_compiled_week(plan, rng)
-    state = rng.getstate()
-    fast = run_compiled_week(plan, rng)
-    rng.setstate(state)
+    fast = run_compiled_week(plan, week_rng(seed, week_index))   # each week has its own stream [A-6]
     log: list[dict[str, Any]] = []
-    days, week = reference.run_week(scenario, rng, log)
+    days, week = reference.run_week(scenario, week_rng(seed, week_index), log)
     rules = scenario.rules
     all_days = rules.all_days
     score = score_week(days, week, rules.flying_days)
@@ -260,7 +255,7 @@ def _why(log, days, score, scenario, t) -> list[str]:
             lines.append(f"{name} missed its plan by {len(lost)} sortie{'s' if len(lost) > 1 else ''} "
                          f"on go{'es' if len(gos) > 1 else ''} {go_text}.")
         elif day_event and day_event["ready"] < day_event["needed"]:
-            lines.append(f"{name} started with {day_event['ready']} aircraft ready for a front line of {day_event['needed']}.")
+            lines.append(f"{name} started with {day_event['ready']} aircraft ready for {day_event['needed']} lines and spares.")
         if day_event and day_event["ready"] < day_event["first_go"]:
             for d in day_event["down"][:3]:
                 lines.append(_down_reason(log, d["tail"], day_starts(scenario)[days.index(row)], t))
@@ -276,7 +271,7 @@ def _why(log, days, score, scenario, t) -> list[str]:
                 abort_goes = sorted({a["go"] for a in aborts})
                 lines.append(f"{_tails_phrase([a['tail'] for a in aborts])} ground aborted on "
                              f"go{'es' if len(abort_goes) > 1 else ''} {' and '.join(map(str, abort_goes))}; with {spares} spare"
-                             f"{'s' if spares != 1 else ''} on the front line, go {e['go']} ran out of replacements.")
+                             f"{'s' if spares != 1 else ''} scheduled, go {e['go']} ran out of replacements.")
             elif e["cause"] == "lost_turn_short":
                 earlier = [b for b in log if b["kind"] in ("break", "abort") and b["day"] == failure_day and b["t"] <= e["t"]]
                 for b in earlier[:3]:
