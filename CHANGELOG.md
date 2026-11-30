@@ -2,11 +2,14 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.18.1] - 2026-11-30
+- **Printing the brief is light.** "Print decision brief" now prints from its own small frame holding only the brief and its styles, so the print preview in Chrome and Edge lays out one page instead of re-rendering the whole app from the live page on every setting change, which could stall the browser.
+
 ## [0.18.0] - 2026-11-30
 - **Sensitivity lab (K-5).** The first tool under What to change. Sliders for MC rate, break rate, ground abort rate and fix speed rerun the plan in the browser (2,000 weeks, about a second and a half after the first start). Only the lab's headline and the chart beside it change: the chart runs the input you last moved across its range, with the other sliders as set. "Rerun Results with these rates" runs the changed plan in full in the Planner. On the 2-Go Unit with no spares, fixes 20% faster give 27.2% in the lab and 27.0% on the full 10,000-week rerun.
 - **Pattern explorer.** Under What to change: every week shape the pattern search screened, by sorties a week and odds. Filter by family, show the best shape at each size, hover any dot, and click one to see its week beside today's. "Run this pattern in the Planner" loads that schedule and runs it in full against the real requirement.
 - **A notebook for personal computers.** `notebooks/deep_dive.ipynb` (written by `scripts/make_notebook.py`) runs the same deeper dives in Python on the synthetic 2-Go Unit. It opens with the warning that Python is usually not allowed on government computers; the site's CSV downloads cover the same numbers for anyone who can't run it.
-- **Printing the brief is light.** "Print decision brief" now prints from its own small frame holding only the brief and its styles, so the print preview in Chrome and Edge lays out one page instead of re-rendering the whole app (which ran to 7 pages and could stall the browser). The browser's own Print on Results or a planner result also gives the one-page brief.
+- **Printing Results gives the one-page brief.** The browser's own Print on Results or a planner result now prints the decision brief too, instead of the whole page (7 pages). The brief no longer depends on the browser's after-print event, which Safari on iPhone and iPad fires before the page is captured.
 
 ## [0.17.0] - 2026-11-30
 - **Deeper dives.** Each Results section now opens a "Deeper dive" drawer with the analyst tools for that question: outcome spread and the year (the answer); week anatomy and watch a week (why weeks fail); rate sensitivity, an abort-rate sweep and a break-rate by fix-speed map (what to change); the risk of each change on the matrix (risk); six seeds side by side and downloads (how sure). There is no separate tools page.
