@@ -162,6 +162,27 @@
   }
 
   /* ------------------------------------------------------------ 2 · why weeks fail */
+  // What one day looks like, for the panel under the chart.
+  function dayDetail(p, d) {
+    const m = p.record.metrics;
+    if (d.day === "Next Mon") {
+      const nm = m.distributions.next_monday_ready;
+      return [h("strong", { text: "Next Monday" }),
+        h("span", { text: `Needs ${d.needed} ready to start the next week. Typically ${nm.p50} are; ${nm.p10} to ${nm.p90} in the middle 80% of weeks.` }),
+        h("span", { class: "num", text: `Short in ${pct(1 - d.p_day_met, 1)} of weeks` })];
+    }
+    const x = m.daily[d.day] || {};
+    const lost = [["ground abort, no spare", x.mean_lost_abort_uncovered], ["not fixed for a later go", x.mean_lost_turn_short], ["no jet for the 1st go", x.mean_lost_first_go_short]]
+      .filter(([, v]) => v > 0.005).sort((a, b) => b[1] - a[1]);
+    const planned = (x.planned_by_go || []).reduce((t, v) => t + v, 0);
+    return [h("strong", { text: DAY[d.day] || d.day }),
+      h("span", { text: `${planned} sorties planned (${(x.planned_by_go || []).filter((v, i) => v || i < 2).join("/")} by go). Needs ${d.needed} ready for the 1st go; typically ${d.available_p50} are, ${d.available_p10} to ${d.available_p90} in the middle 80% of weeks.` }),
+      h("span", { class: "num", text: `Misses its schedule in ${pct(1 - d.p_day_met, 1)} of weeks · ${(x.mean_sorties_flown || 0).toFixed(1)} sorties flown on average` }),
+      lost.length ? h("span", { text: `Lost a day: ${lost.map(([k, v]) => `${v.toFixed(2)} to ${k}`).join(", ")}.` }) : h("span", { text: "Almost never loses a sortie." }),
+      x.mean_spares_used ? h("span", { text: `Spares flown: ${x.mean_spares_used.toFixed(2)} a day.` }) : null,
+      x.mean_2407_adds ? h("span", { text: `2407 adds: ${x.mean_2407_adds.toFixed(2)} a day.` }) : null];
+  }
+
   function dayChart(p) {
     const days = p.days;
     const W = 640, H = 230, left = 34, right = 10, top = 12, bottom = 44;
@@ -171,21 +192,42 @@
     const y = (v) => top + (H - top - bottom) * (1 - v / yMax);
     const ticks = []; for (let v = 0; v <= yMax; v += yMax > 12 ? 2 : 1) ticks.push(v);
     const worst = days.reduce((a, d) => (d.p_day_met < a.p_day_met ? d : a), days[0]);
-    return h("figure", { class: "rx-chart" },
-      s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Jets ready each day against what the day needs. ${days.map((d) => `${d.day}: ${d.available_p50} ready typically, ${d.needed} needed, misses its schedule in ${Math.round((1 - d.p_day_met) * 100)}% of weeks`).join("; ")}.` },
+    const panel = h("div", { class: "rx-daypanel", "aria-live": "polite" });
+    const cols = [];
+    const pick = (i) => {
+      cols.forEach((c, k) => { c.classList.toggle("is-on", k === i); c.setAttribute("aria-pressed", String(k === i)); });
+      panel.replaceChildren(...dayDetail(p, days[i]).filter(Boolean));
+    };
+    const svgEl = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "group", "aria-label": `Jets ready each day against what the day needs. Choose a day for its detail.` },
         ticks.map((v) => s("g", {}, s("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), class: "rx-gridline" }),
           s("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "rx-axis" }, String(v)))),
-        days.map((d, i) => s("g", {},
-          s("rect", { x: x(i) - step * 0.17, y: y(d.available_p90), width: step * 0.34, height: Math.max(2, y(d.available_p10) - y(d.available_p90)), rx: 3, class: "rx-range" }),
-          s("circle", { cx: x(i), cy: y(d.available_p50), r: 4, class: "rx-mid" }),
-          s("line", { x1: x(i) - step * 0.36, x2: x(i) + step * 0.36, y1: y(d.needed), y2: y(d.needed), class: "rx-need" }),
-          s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: d === worst ? "rx-day is-worst" : "rx-day" }, d.day === "Next Mon" ? "Next Mon" : d.day),
-          s("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: d === worst ? "rx-miss is-worst" : "rx-miss" },
-            d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`)))),
+        days.map((d, i) => {
+          const g = s("g", { class: "rx-col", tabindex: "0", role: "button", "aria-pressed": "false",
+            "aria-label": `${d.day}: ${d.available_p50} ready typically, ${d.needed} needed, misses its schedule in ${Math.round((1 - d.p_day_met) * 100)}% of weeks` },
+            s("rect", { x: x(i) - step / 2 + 2, y: top - 8, width: step - 4, height: H - top + 6, rx: 8, class: "rx-col__hit" }),
+            s("rect", { x: x(i) - step * 0.17, y: y(d.available_p90), width: step * 0.34, height: Math.max(2, y(d.available_p10) - y(d.available_p90)), rx: 3, class: "rx-range" }),
+            s("circle", { cx: x(i), cy: y(d.available_p50), r: 4, class: "rx-mid" }),
+            s("line", { x1: x(i) - step * 0.36, x2: x(i) + step * 0.36, y1: y(d.needed), y2: y(d.needed), class: "rx-need" }),
+            s("text", { x: x(i), y: H - 24, "text-anchor": "middle", class: d === worst ? "rx-day is-worst" : "rx-day" }, d.day === "Next Mon" ? "Next Mon" : d.day),
+            s("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: d === worst ? "rx-miss is-worst" : "rx-miss" },
+              d.day === "Next Mon" ? `${Math.round((1 - d.p_day_met) * 100)}% short` : `${Math.round((1 - d.p_day_met) * 100)}% miss`));
+          g.addEventListener("mouseenter", () => pick(i));
+          g.addEventListener("focus", () => pick(i));
+          g.addEventListener("click", () => pick(i));
+          g.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const k = (i + (e.key === "ArrowRight" ? 1 : days.length - 1)) % days.length; cols[k].focus(); }
+          });
+          cols.push(g);
+          return g;
+        }));
+    pick(days.indexOf(worst));
+    return h("figure", { class: "rx-chart" }, svgEl,
       h("figcaption", { class: "rx-legend" },
         h("span", {}, h("i", { class: "k-range" }), "Jets ready, middle 80% of weeks"),
         h("span", {}, h("i", { class: "k-mid" }), "Typical"),
-        h("span", {}, h("i", { class: "k-need" }), "Needed (first go + spares; next Monday: recovery)")));
+        h("span", {}, h("i", { class: "k-need" }), "Needed (first go + spares; next Monday: recovery)"),
+        h("span", { class: "rx-hint", text: "Point at or tap a day for its detail" })),
+      panel);
   }
 
   // One cause list, the same on every run: shares move, rows never do.
@@ -266,21 +308,41 @@
       const goal = f._rate >= BAR * 100;
       const iv = f._low === null ? "one seed" : (f._low === f._high ? "0 on every run" : `95%: ${pts(f._low)} to ${pts(f._high)}`);
       const lo = X(Math.min(b0, f._rate)), wid = Math.abs(X(f._rate) - X(b0));
-      return h("div", { class: `rx-lev g-${f._group}${goal ? " is-goal" : ""}` },
+      const deltas = f.paired && f.paired.deltas ? f.paired.deltas : null;
+      const r = f.risk || riskOf(f.record.metrics);
+      const detail = h("div", { class: "rx-lev__more", hidden: true },
+        f.cost ? h("p", {}, h("strong", { text: "What it takes: " }), f.cost) : null,
+        deltas ? h("p", {}, h("strong", { text: `Gain on each of ${deltas.length} seeds: ` }), h("span", { class: "num", text: deltas.map((d) => pts(d)).join(" · ") }), " points.") : h("p", { text: "One seed only: test it on more seeds before relying on the size of the gain." }),
+        h("p", {}, h("strong", { text: "With this change: " }),
+          `short next Monday in ${pct(r.share_next_monday_short, 1)} of weeks (today ${pct(base.reported.share_next_monday_below_first_go, 1)})` +
+          (r.share_weeks_with_spare_flown > 0 ? `; a spare flies in ${pct(r.share_weeks_with_spare_flown)} of weeks` : "") +
+          (r.share_weeks_with_2407_adds > 0 ? `; ${pct(r.share_weeks_with_2407_adds)} of weeks need a 2407 add, ${r.adds_2407_per_week.toFixed(1)} a week on average` : "") + "."));
+      const rowEl = h("div", { class: `rx-lev g-${f._group}${goal ? " is-goal" : ""}`, tabindex: "0", role: "button", "aria-expanded": "false",
+        onclick: () => toggle(), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } },
         h("div", { class: "rx-lev__text" },
           h("span", { class: "rx-lev__name", text: n.name }),
           n.sub ? h("span", { class: "rx-small", text: n.sub }) : null,
           goal ? h("span", { class: "pill rx-goal-pill", text: "★ Reaches 85%" }) : null,
-          (f.risk || riskOf(f.record.metrics)).share_weeks_with_2407_adds > 0 ? h("span", { class: "rx-small", text: `About ${(f.risk || riskOf(f.record.metrics)).adds_2407_per_week.toFixed(1)} adds a week` }) : null,
+          r.share_weeks_with_2407_adds > 0 ? h("span", { class: "rx-small", text: `About ${r.adds_2407_per_week.toFixed(1)} adds a week` }) : null,
           h("span", { class: "rx-small" }, h("span", { class: "rx-risk", text: "Risk: " }), riskText(f, base))),
         h("span", { class: "rx-lev__plot", "aria-hidden": "true" },
           h("span", { class: "rx-lev__line", style: `left:${lo}px;width:${wid}px` }),
           f._low !== null && f._high > f._low ? h("span", { class: "rx-lev__ci", style: `left:${X(b0 + f._low)}px;width:${Math.max(3, X(f._high - f._low))}px` }) : null,
-          h("span", { class: "rx-lev__dot", style: `left:${X(f._rate)}px` })),
+          deltas ? deltas.map((d) => h("span", { class: "rx-lev__seed", style: `left:${X(Math.min(100, Math.max(0, b0 + d)))}px` })) : null,
+          h("span", { class: "rx-lev__dot", style: `left:${X(f._rate)}px` }),
+          h("span", { class: "rx-lev__tip num", style: `left:${X(f._rate)}px`, text: `${Math.round(b0)}% → ${Math.round(f._rate)}%` })),
         h("span", { class: "rx-lev__num" },
           h("span", { class: "num rx-lev__rate", text: `${Math.round(f._rate)}%` }),
           h("span", { class: "num rx-small", text: `${pts(f._gain)} pts` }),
-          h("span", { class: "num rx-tiny", text: iv })));
+          h("span", { class: "num rx-tiny", text: iv }),
+          h("span", { class: "rx-lev__chev", "aria-hidden": "true", text: "▾" })));
+      function toggle() {
+        const open = detail.hidden;
+        detail.hidden = !open;
+        rowEl.setAttribute("aria-expanded", String(open));
+        rowEl.classList.toggle("is-open", open);
+      }
+      return [rowEl, detail];
     };
     const margins = p.insights.margins || [];
     const one = margins.filter((m) => m.status === "reaches_at");
@@ -290,7 +352,7 @@
       h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
       h("h2", { id: "rx-fix", class: "rx-title", text: "Changes tested against this week" }),
       h("p", { class: "rx-muted", text: paired
-        ? "Dot: weeks that pass with the change. Line: gain over today. Number: 95% interval from 6 paired runs."
+        ? "Dot: weeks that pass with the change. Line: gain over today. Number: 95% interval from 6 paired runs. Tap a change for each seed and what it takes."
         : "Dot: weeks that pass with the change. Line: gain over today. One run each; the example shows intervals." }),
       h("p", { class: "rx-muted rx-small" }, h("span", { class: "rx-risk", text: "Risk" }),
         `, in % of weeks. Short next Mon: fewer jets ready than Monday’s first go needs (${pct(base.reported.share_next_monday_below_first_go, 1)} today).`),

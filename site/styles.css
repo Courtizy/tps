@@ -862,3 +862,28 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .step-nav { bottom: calc(65px + env(safe-area-inset-bottom)); }
   .tour-box { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* ---------------------------------------------------------------- Results: interactive charts */
+.rx-col { cursor: pointer; outline: none; }
+.rx-col__hit { fill: transparent; }
+.rx-col:hover .rx-col__hit, .rx-col.is-on .rx-col__hit { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rx-col:focus-visible .rx-col__hit { stroke: var(--accent); stroke-width: 2; }
+.rx-col.is-on .rx-mid { r: 6; }
+.rx-hint { margin-left: auto; color: var(--ink-muted); }
+.rx-daypanel { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; color: var(--ink-secondary); min-height: 112px; }
+.rx-daypanel strong { color: var(--ink); font-size: 15px; }
+.rx-lev[role="button"] { cursor: pointer; }
+.rx-lev[role="button"]:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rx-lev[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.rx-lev__seed { position: absolute; top: 3px; width: 2px; height: 10px; margin-left: -1px; background: currentColor; opacity: 0; transition: opacity .15s; }
+.rx-lev.is-open .rx-lev__seed, .rx-lev:hover .rx-lev__seed { opacity: .7; }
+.rx-lev__tip { position: absolute; top: -18px; transform: translateX(-50%); font-size: 11px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.rx-lev:hover .rx-lev__tip, .rx-lev.is-open .rx-lev__tip { opacity: 1; }
+.rx-lev__chev { font-size: 12px; color: var(--ink-muted); transition: transform .15s; }
+.rx-lev.is-open .rx-lev__chev { transform: rotate(180deg); }
+.rx-lev__more { padding: 4px 0 12px; font-size: 14px; color: var(--ink-secondary); }
+.rx-lev__more p { margin: 4px 0; }
+.rx-lev__more strong { color: var(--ink); font-weight: 600; }
+@media (max-width: 860px) { .rx-hint { display: none; } }
+.rx-daypanel span { text-align: left; }
+.rx-lev__more { position: relative; z-index: 1; background: var(--panel); }
