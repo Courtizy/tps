@@ -337,6 +337,100 @@
       body: [fig], dl: downloads("tps_compare_runs", () => [["plan", ...list[0].insights.paired.seeds.map((s) => `seed_${s}`)], ...list.map((s) => [s.recovery_text, ...s.insights.paired.baseline])], () => fig.svg) };
   }
 
+  // [K-5] The sensitivity lab: sliders rerun the engine in this browser. Only the lab's headline and
+  // the chart beside it change; the rest of Results stays on the plan as run until "Rerun Results".
+  const LAB_INPUTS = [
+    ["mc_rate", "MC rate"], ["break_rate", "Break rate"], ["ground_abort_rate", "Ground abort rate"], ["fix_speed", "Fix speed, share of today"]];
+  const labState = new WeakMap();
+  function labTool(p) {
+    const model = window.tpsModel;
+    if (!model) return null;
+    const cfg = p.record.config, seed = p.record.seed, pai = Number((cfg.inventory || {}).pai) || 1;
+    const runs = 2000;
+    const st = labState.get(p) || { values: {}, last: null, res: null, curve: null };
+    labState.set(p, st);
+    const fmt = (k, v) => (k === "fix_speed" ? `${Math.round(v * 100)}%` : k === "mc_rate" ? `${pct(v, 0)} · ${Math.round(v * pai)} of ${pai} jets` : pct(v, 1));
+    const step = (k) => (k === "mc_rate" ? 1 / pai : k === "fix_speed" ? 0.05 : 0.005);
+    const root = h("div", { class: "dd-lab" });
+    const head = h("div", { class: "dd-lab__head", "aria-live": "polite" });
+    const ctrls = h("div", { class: "dd-lab__ctrls" });
+    const near = h("div", { class: "dd-lab__near" });
+    const actions = h("div", { class: "dd-lab__actions" });
+    let seq = 0, timer = null, fig = null;
+
+    function paintHead(busyText) {
+      const r = st.res;
+      if (!r) { head.replaceChildren(h("p", { class: "rx-muted", text: busyText || "" })); return; }
+      const base = p.record.metrics.probability_success, d = r.success - base, moved = LAB_INPUTS.some(([k]) => Math.abs((st.values[k] ?? r.today[k]) - r.today[k]) > 1e-9);
+      head.replaceChildren(
+        h("div", { class: `dd-lab__big num${busyText ? " is-busy" : ""}`, text: pct(r.success) }),
+        h("div", { class: "rx-small rx-muted", text: `of weeks meet every requirement · 95% range ${pct(r.ci95[0])} to ${pct(r.ci95[1])}` }),
+        h("div", { class: "rx-small" }, moved ? h("strong", { text: `${pts(d)} vs the plan as run` }) : "The plan as run, at " + runs.toLocaleString("en-US") + " weeks.",
+          r.success >= BAR ? h("span", { class: "dd-lab__ok", text: " ✓ meets 85%" }) : h("span", { class: "dd-lab__no", text: " ▲ below 85%" })),
+        busyText ? h("div", { class: "rx-small rx-muted", text: busyText }) : null);
+    }
+    function paintCtrls() {
+      const r = st.res;
+      ctrls.replaceChildren(...LAB_INPUTS.map(([k, label]) => {
+        const [lo, hi] = r.ranges[k], now = r.today[k], v = st.values[k] ?? now;
+        const out = h("output", { class: "num", text: fmt(k, v) });
+        const input = h("input", { type: "range", min: lo, max: hi, step: step(k), value: v, "aria-label": label,
+          oninput: (e) => { st.values[k] = Number(e.target.value); out.textContent = fmt(k, st.values[k]); st.last = k; schedule(); } });
+        const mark = h("span", { class: "dd-lab__today", style: `left:${((now - lo) / (hi - lo)) * 100}%`, title: `Today: ${fmt(k, now)}` });
+        return h("label", { class: "dd-lab__ctl" }, h("span", { class: "dd-lab__lbl" }, h("span", { text: label }), out),
+          h("span", { class: "dd-lab__track" }, input, mark), h("small", { class: "rx-muted", text: `today ${fmt(k, now)}` }));
+      }));
+      actions.replaceChildren(
+        h("button", { type: "button", class: "secondary small", onclick: () => { st.values = {}; paintCtrls(); schedule(); }, text: "Reset to the plan" }),
+        window.tpsRunWith ? h("button", { type: "button", class: "primary small", onclick: () => window.tpsRunWith(st.res.config, seed, p.record.iterations), text: "Rerun Results with these rates" }) : null);
+    }
+    function paintNear() {
+      const c = st.curve;
+      if (!c) return;
+      const label = (LAB_INPUTS.find(([k]) => k === c.input) || [0, c.input])[1];
+      fig = figure(260, (svg, W, H) => {
+        const col = C(), m = { l: 40, r: 14, t: 14, b: 38 }, x0 = c.x[0], x1 = c.x[c.x.length - 1];
+        const X = (v) => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => m.t + (1 - v) * (H - m.t - m.b);
+        let g = "";
+        for (let v = 0; v <= 1.0001; v += 0.2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
+        c.x.forEach((x, i) => { if (i % 2 === 0) g += tx(X(x), H - m.b + 16, c.input === "fix_speed" ? `${Math.round(x * 100)}%` : pct(x, c.input === "mc_rate" ? 0 : 1), "middle"); });
+        g += tx((m.l + W - m.r) / 2, H - 4, esc(label), "middle");
+        g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${col.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>${tx(m.l + 4, Y(BAR) - 5, "85% bar")}`;
+        g += `<line x1="${X(c.now)}" x2="${X(c.now)}" y1="${m.t}" y2="${H - m.b}" stroke="${col.ink}" stroke-dasharray="2 3"/>${tx(X(c.now) + 4, m.t + 10, "today")}`;
+        g += `<polyline fill="none" stroke="${col.s1}" stroke-width="2.5" points="${c.x.map((x, i) => `${X(x)},${Y(c.y[i])}`).join(" ")}"/>`;
+        g += c.x.map((x, i) => `<circle class="dd-pt" data-x="${i}" cx="${X(x)}" cy="${Y(c.y[i])}" r="4" fill="${col.s1}"/>`).join("");
+        if (st.res) g += `<circle cx="${X(Math.min(x1, Math.max(x0, c.at)))}" cy="${Y(st.res.success)}" r="6.5" fill="${col.s2}" stroke="${col.panel}" stroke-width="2" tabindex="0" data-tip="${esc(`<b>Lab: ${fmt(c.input, c.at)}</b><br>${pct(st.res.success)} of weeks hold with every slider as set`)}"/>`;
+        const cw = (W - m.l - m.r) / (c.x.length - 1);
+        c.x.forEach((x, i) => { g += `<rect data-x="${i}" x="${X(x) - cw / 2}" y="${m.t}" width="${cw}" height="${H - m.t - m.b}" fill="transparent" data-tip="${esc(`<b>${label}: ${fmt(c.input, x)}</b><br>${pct(c.y[i])} of weeks hold, other sliders as set<br>${c.iterations.toLocaleString("en-US")} weeks a point`)}"/>`; });
+        svg.innerHTML = g;
+      });
+      near.replaceChildren(h("strong", { class: "rx-small", text: `${label} across its range` }),
+        h("p", { class: "rx-small rx-muted", text: "The line runs this input from end to end with the other sliders where you set them. The orange dot is the lab's headline." }), fig,
+        downloads("tps_lab_" + c.input, [[c.input, "success"], ...c.x.map((x, i) => [x, c.y[i]])], () => fig.svg));
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(run, 300); paintHead("Running…"); }
+    async function run() {
+      const my = ++seq, curve = st.last || st.curve?.input || (p.insights.deeper ? p.insights.deeper.sensitivity.rows[0].input : "ground_abort_rate");
+      try {
+        const r = await model.request("lab", { config: JSON.stringify(cfg), values: JSON.stringify(st.values), seed, iterations: runs, curve });
+        if (my !== seq) return;
+        const first = !st.res;
+        st.res = r; st.curve = r.curve;
+        if (first) paintCtrls();
+        paintHead(); paintNear();
+      } catch (err) { if (my === seq) paintHead(`The lab could not run: ${err.message}`); }
+    }
+    if (st.res) { paintCtrls(); paintHead(); paintNear(); }
+    else {
+      head.replaceChildren(h("p", { class: "rx-muted", text: `Move a rate and the model reruns ${runs.toLocaleString("en-US")} weeks here, in this browser. The first start loads the model (about 10 seconds).` }),
+        h("button", { type: "button", class: "primary", onclick: (e) => { e.currentTarget.disabled = true; paintHead("Starting the model in this browser…"); run(); }, text: "Start the lab" }));
+    }
+    root.append(h("div", { class: "dd-lab__side" }, head, ctrls, actions), near);
+    return { name: "Sensitivity lab", q: "What if the rates were different?", wide: true,
+      note: "Only the lab's headline and the chart beside it change. The rest of Results stays on the plan as run until you press <b>Rerun Results with these rates</b>, which runs the changed plan in full in the Planner.",
+      body: [root], dl: null };
+  }
+
   function exportsTool(p) {
     const box = h("div", {},
       h("p", { class: "rx-small" }, "Every chart in these drawers has CSV and PNG buttons. CSV opens in Excel on any computer. ",
@@ -350,7 +444,7 @@
   const SECTIONS = {
     answer: (p, sib) => [p.insights.deeper && spread(p), p.insights.season && year(p)],
     why: (p) => [anatomy(p), watch(p)],
-    change: (p, sib) => [p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p)],
+    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p)],
     risk: (p) => [risk(p)],
     sure: (p, sib) => [compare(p, sib), exportsTool(p)],
   };
@@ -358,23 +452,22 @@
   function drawer(section, p, opts = {}) {
     ensureTip();
     let sib = [];
-    let tools = SECTIONS[section](p, sib).filter(Boolean);
     const needs = !p.insights.deeper && (section === "answer" || section === "change") && opts.onCompute;
-    if (!tools.length && !needs) return null;
+    const list = () => [...SECTIONS[section](p, sib).filter(Boolean), needs ? {
+      name: section === "change" ? "More tools" : "Outcome spread", q: "Compute the rest of the analyst tools for this run.", note: "",
+      body: [h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep, the two-lever map and the outcome spread take about 80 short runs. They run in this browser in about 10 seconds." }),
+        h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onCompute, text: "Compute the deeper dive" })], dl: null } : null].filter(Boolean);
+    let tools = list();
+    if (!tools.length) return null;
     const det = h("details", { class: "dd no-print" });
     const sum = h("summary", { class: "dd-sum" }, h("span", { class: "dd-sum__t", text: "Deeper dive" }),
-      h("span", { class: "dd-sum__n", text: tools.length ? tools.map((t) => t.name).join(" · ") : "Compute the analyst tools for this run" }));
+      h("span", { class: "dd-sum__n", text: tools.map((t) => t.name).join(" · ") }));
     det.append(sum);
     let cur = 0;
     const body = h("div", { class: "dd-body" });
     const tabs = h("div", { class: "dd-tabs", role: "tablist" });
     function paint() {
       tabs.replaceChildren(...(tools.length > 1 ? tools.map((t, i) => h("button", { type: "button", role: "tab", class: "dd-tab", "aria-selected": String(i === cur), onclick: () => { cur = i; paint(); }, text: t.name })) : []));
-      if (!tools.length) {
-        body.replaceChildren(h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep, the two-lever map and the outcome spread take about 80 short runs. They run in this browser in roughly half a minute." }),
-          h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onCompute, text: "Compute the deeper dive" }));
-        return;
-      }
       const t = tools[cur];
       body.replaceChildren(h("div", { class: `dd-tool${t.wide ? " dd-tool--wide" : ""}` },
         h("div", { class: "dd-main" }, h("h3", { class: "dd-name", text: t.name }), h("p", { class: "rx-muted dd-q", text: t.q }), t.body, t.dl),
@@ -387,7 +480,7 @@
       if (typeof opts.siblings === "function" && (section === "change" || section === "sure")) {
         sib = await opts.siblings();
         const name = tools[cur] && tools[cur].name;
-        tools = SECTIONS[section](p, sib).filter(Boolean);
+        tools = list();
         cur = Math.max(0, tools.findIndex((t) => t.name === name));
         paint();
       }

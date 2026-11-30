@@ -462,6 +462,12 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Code:** `L3_levers/deeper.py` → `outcome_spread`.
 **Test:** `test_outcome_spread_counts_every_week`.
 
+### K-5: The sensitivity lab
+**Source:** Model choice.
+**Rule:** Set any of MC rate, break rate, ground abort rate and fix speed at once and run the plan on its seed. When one input moves, also run it across its range (no events to at least twice today, MC from a quarter below today to 100%, fixes from half to one and a half times today) with the others held at the lab's values, at half the weeks.
+**Code:** `L3_levers/deeper.py` → `lab`, `lab_range`, `with_values`.
+**Test:** `test_lab_sets_inputs_together_and_sweeps_one`.
+
 ### P-1: Weekly targets to test
 **Source:** Unit convention: focus permutations on the tempos that matter.
 **Rule:** Test the requirement alone, a band of about five targets from 75% of the requirement up to the surge ceiling (or 1.5× the larger of the requirement and the current plan), or the planner's own list.

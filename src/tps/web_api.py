@@ -156,6 +156,12 @@ def risk(base_metrics_json: str, changes_json: str) -> str:
     return json.dumps(assess(json.loads(base_metrics_json), json.loads(changes_json)))
 
 
+def lab(config_json: str, values_json: str, seed: int, iterations: int, curve: str | None = None) -> str:
+    """The sensitivity lab: success with the sliders' values, and the moved input across its range [K-5]."""
+    from tps.L3_levers.deeper import lab as run_lab
+    return json.dumps(run_lab(json.loads(config_json), json.loads(values_json), int(seed), int(iterations), curve or None))
+
+
 def deeper(config_json: str, seed: int, iterations: int, spread_weeks: int) -> str:
     """The data behind the Results deeper dives for a live run [K-1] to [K-4]."""
     from tps.L3_levers.deeper import deeper_dive

@@ -91,6 +91,7 @@ class PythonWorker {
 }
 
 const main = new PythonWorker();
+window.tpsModel = main;   // the sensitivity lab (deeper.js) runs on the same worker
 const pool = [main];
 let busy = false;
 
@@ -1763,6 +1764,12 @@ window.showLive = () => {
   if (liveRecord) { lastRecord = liveRecord; renderResult(liveRecord); }
   else { $("result").hidden = true; $("empty").hidden = false; }
 };
+// "Rerun Results with these rates" from the sensitivity lab: load the changed plan into the planner and run it.
+window.tpsRunWith = (cfg, seed, weeks) => {
+  window.tpsPendingConfig = { config: cfg, seed, weeks, run: true };
+  if (location.hash === "#planner" || location.hash === "#run") window.showLive();
+  else location.hash = "#planner";
+};
 window.showPrecomputed = (record, insights) => {
   staticInsights = insights;
   lastRecord = record;
@@ -1984,6 +1991,7 @@ async function takePending() {
   if (pending.seed !== undefined) $("seed").value = String(pending.seed);
   if (pending.weeks && [...$("iterations").options].some((o) => o.value === String(pending.weeks))) { $("iterations").value = String(pending.weeks); if (!busy) $("run").textContent = `Simulate ${whole(pending.weeks)} weeks`; }
   if (window.TPSPlanner) window.TPSPlanner.onLoad(pending.result);
+  if (pending.run) setTimeout(() => runPlan(), 0);
   return true;
 }
 

@@ -2,7 +2,7 @@
 import pytest
 
 from helpers import example
-from tps.L3_levers.deeper import default_sweep_values, outcome_spread, rate_sensitivity, sweep, two_lever_grid
+from tps.L3_levers.deeper import default_sweep_values, lab, lab_range, outcome_spread, rate_sensitivity, sweep, two_lever_grid, with_values
 from tps.L4_evidence.runs import run_plan, success_share
 
 
@@ -51,3 +51,19 @@ def test_outcome_spread_counts_every_week():
     m = run_plan(config, 400, 4, example_weeks=0)["metrics"]
     mean_flown = sum(k * n for k, n in out["flown"]) / 400
     assert mean_flown == pytest.approx(m["distributions"]["sorties_flown"]["mean"])
+
+
+def test_lab_sets_inputs_together_and_sweeps_one():
+    # [K-5] several inputs at once on the plan's seed; the moved one across its range, others held
+    config = example()
+    values = {"break_rate": 0.1, "ground_abort_rate": 0.02, "fix_speed": 1.2}
+    out = lab(config, values, 3, 300, curve="break_rate", points=3)
+    assert out["success"] == success_share(with_values(config, values), 300, 3)
+    assert out["config"]["rates"]["break_rate"] == 0.1 and out["config"]["rates"]["ground_abort_rate"] == 0.02
+    assert out["ci95"][0] <= out["success"] <= out["ci95"][1]
+    lo, hi = lab_range(config, "break_rate")
+    c = out["curve"]
+    assert c["x"][0] == lo and c["x"][-1] == hi and len(c["y"]) == 3 and c["iterations"] == 500
+    assert c["y"][0] == success_share(with_values(config, {**values, "break_rate": lo}), 500, 3)
+    assert lab(config, {}, 3, 300)["success"] == success_share(config, 300, 3)
+    assert lab_range(config, "fix_speed") == (0.5, 1.5) and lab_range(config, "mc_rate")[1] == 1.0
