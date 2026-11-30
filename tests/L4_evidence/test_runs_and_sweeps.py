@@ -92,3 +92,13 @@ def test_web_api_round_trip():
     assert json.loads(web_api.verify(record_json))["identical"]
     assert json.loads(web_api.check("{not json"))["errors"]
     assert json.loads(web_api.run(json.dumps(example(inventory={"pai": 0})), 10, 1))["errors"]
+
+
+def test_record_verifies_after_a_browser_round_trip():
+    """[A-1] JavaScript writes 1.0 as 1; a downloaded record must still verify."""
+    import json, re
+    from tps.L4_evidence.runs import verify_record
+    record = run_plan(example(), 300, 5)
+    text = re.sub(r"(?<=[\[:,])(-?\d+)\.0(?=[,\]}])", r"\1", json.dumps(record))
+    result = verify_record(json.loads(text))
+    assert result["identical"], result["problems"]
