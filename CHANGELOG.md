@@ -2,6 +2,13 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.17.0] - 2026-11-30
+- **Deeper dives.** Each Results section now opens a "Deeper dive" drawer with the analyst tools for that question: outcome spread and the year (the answer); week anatomy and watch a week (why weeks fail); rate sensitivity, an abort-rate sweep and a break-rate by fix-speed map (what to change); the risk of each change on the matrix (risk); six seeds side by side and downloads (how sure). There is no separate tools page.
+- **What moves the answer (K-1 to K-4).** New engine functions run each rate a step worse and a step better, sweep the ground abort rate, map break rate against fix speed, and count how many weeks fly, lose and recover how much. All run on the plan's seed with per-week streams, so two trials differ only by the input. On the 2-Go Unit with no spares, the ground abort rate moves the answer most (19.6% to 35.8%); with 1 spare a day, fix speed does (62.9% to 89.3%).
+- **Every chart is interactive.** Hover, tap or tab to any bar, cell or point for its numbers; the sweep compares this plan with the other ways of covering losses and each can be hidden; tapping a change places its hazards on the risk matrix. Each chart downloads as CSV or PNG.
+- **Planner runs get the same drawers.** "Compute the deeper dive" runs the tools in the browser in about 10 seconds.
+- The downloads note warns that Python is usually not allowed on government computers, so running the engine itself is for personal machines with public or synthetic inputs only.
+
 ## [0.16.0] - 2026-11-30
 - **Risk assessment (D-1 to D-5).** Each run is now assessed in the Air Force risk management format (DAFI 90-802, DAFPAM 90-803). Each way a week fails is a hazard, with its probability taken from the share of simulated weeks and placed in the pamphlet's percentage bands per week, and a suggested severity that the unit can change. The standard matrix gives a level for the plan as written (initial risk) and for the best change (residual risk), plus the chance of each hazard at least once a year. On the 2-Go Unit with 1 spare a day, allowing 2407 adds takes overall risk from High to Medium. Risk informs; changes are still ranked by gain.
 - **The two best changes, together (L-6).** When two changes help, the model also tests them together. On the 2-Go Unit, 2407 adds plus another spare hold 87.6% of weeks against 89.8% for adds alone, because the extra spare ties up aircraft the adds would use.

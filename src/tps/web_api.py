@@ -154,3 +154,9 @@ def risk(base_metrics_json: str, changes_json: str) -> str:
     """Initial and residual risk for a plan and its tested changes [D-4]."""
     from tps.L3_levers.risk import assess
     return json.dumps(assess(json.loads(base_metrics_json), json.loads(changes_json)))
+
+
+def deeper(config_json: str, seed: int, iterations: int, spread_weeks: int) -> str:
+    """The data behind the Results deeper dives for a live run [K-1] to [K-4]."""
+    from tps.L3_levers.deeper import deeper_dive
+    return json.dumps(deeper_dive(json.loads(config_json), int(seed), int(iterations), int(spread_weeks)))
