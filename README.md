@@ -7,7 +7,7 @@
 
 **[Open the model](https://courtizy.github.io/tps/)** · [How the model works](docs/MODEL_LOGIC.md) · [Changelog](CHANGELOG.md)
 
-A flying schedule that works on average can still fail most weeks. Turn Pattern Sustainability plays one unit's weekly flying schedule out thousands of times, with aircraft breaking, aborting and getting fixed at the unit's own rates. It reports how often the plan holds, which day runs tight, why sorties are lost, and which change would fix it. Everything runs in the browser, so no plan or result is sent to a server.
+A flying schedule that works on average can still fail most weeks. Turn Pattern Sustainability plays one unit's weekly flying schedule out thousands of times, with aircraft breaking, aborting and getting fixed at the unit's own rates. It reports how often the plan holds, which day runs tight, why sorties are lost, which change would fix it, and the risk before and after on the Air Force risk matrix, with a one-page decision brief to print. Everything runs in the browser, so no plan or result is sent to a server.
 
 ![Results: the share of simulated weeks that meet every requirement, the ways a week fails, and the 100-week grid](site/img/results.webp)
 
@@ -15,19 +15,27 @@ A flying schedule that works on average can still fail most weeks. Turn Pattern 
 
 | | |
 |---|---|
-| **Answer it gives** | The share of simulated weeks that meet every requirement, the day most likely to fall short, the cause of each lost sortie, and fixes ranked by effect with their trade-offs |
+| **Answer it gives** | The share of simulated weeks that meet every requirement, the day most likely to fall short, the cause of each lost sortie, fixes ranked by effect with their trade-offs, and the risk of the plan and of each fix (DAFI 90-802 matrix) |
 | **Method** | Monte Carlo at the level of each launch: breaks, ground aborts and fix times are drawn for every sortie, 10,000 seeded weeks per published example, and each suggested change tested on six paired seeds |
-| **Data** | Synthetic units only on the public site (2-go, 3-go and 4-go examples). Real inputs stay on the user's own machine |
+| **Data** | Synthetic units only on the public site: the 2-Go Unit (the site opens on it), plus 2-go, 3-go and 4-go examples. Real inputs stay on the user's own machine |
 | **Engine** | Python, standard library only, seeded and reproducible. The same engine runs in the browser through Pyodide |
-| **Tests** | Over 150 tests, including golden outputs with fixed seeds, a check that every rule in the model logic document is tagged in the code and covered by a test, and a proof that the fast engine matches a readable reference exactly |
-| **Site** | Overview, Results and Method pages on GitHub Pages, plus a four-step Planner that runs the engine live in the browser, with guided tours and a phone layout |
+| **Tests** | Over 160 tests, including golden outputs with fixed seeds, a check that every rule in the model logic document is tagged in the code and covered by a test, and a proof that the fast engine matches a readable reference exactly |
+| **Site** | Overview, Results and Method pages on GitHub Pages, plus a four-step Planner that runs the engine live in the browser, with guided tours and a phone layout. Each Results section has a Deeper dive with the analyst tools, and one button prints the decision brief |
 
 <table>
 <tr>
-<td><img src="site/img/change.webp" alt="What to change: each change tested on six seeds against the plan, with where it lands against the 85% bar and what it costs"></td>
+<td width="50%"><img src="site/img/change.webp" alt="What to change: each change tested on six seeds against the plan, with where it lands against the 85% bar and what it costs"></td>
+<td width="50%"><img src="site/img/risk.webp" alt="Risk: each hazard on the Air Force risk matrix for the plan as written and with the best change"></td>
 </tr>
 <tr>
 <td><sub>What to change: each fix runs on the same six seeds as the plan, grouped by whether it clearly helps, and listed with its trade-off.</sub></td>
+<td><sub>Risk: each way a week fails as a hazard on the DAFI 90-802 matrix, before and with the best change. The same page prints as a one-page decision brief.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="site/img/deeper.webp" alt="The sensitivity lab: sliders for MC, break, abort and fix rates rerun the plan in the browser"></td>
+</tr>
+<tr>
+<td colspan="2"><sub>Deeper dive: the sensitivity lab reruns the plan as you move a rate, and draws that rate across its range.</sub></td>
 </tr>
 </table>
 
@@ -64,17 +72,17 @@ python -m http.server -d site 8000          # view at http://localhost:8000
 python app/run_private.py --config private/inputs.json   # also backtests private/history.csv if present
 ```
 
-**One results page, two data sources.** The Results tab and the Planner's full result read the same way: the answer, why weeks fail, what to change, and how sure. Analyst tools (all the numbers, watch a week, pattern search, SUTE, seasons) sit one click down. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
+**One results page, two data sources.** The Results tab and the Planner's full result read the same way, in five sections: the answer, why weeks fail, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side), and the Planner keeps its full analyst view (all the numbers, SUTE, seasons) one click down. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
 
 **Seasonality.** A config's optional `seasonality` block sets each month's rates, fix speed, holiday weeks and surges; the season strip shows how often the same weekly pattern holds in each month. In the planner, load your history in the backtest and use **Use these monthly rates as the season profile**. The public profile is synthetic. Rule R-7 in `docs/MODEL_LOGIC.md`.
 
-Two guided tours show the engine's real numbers: the Results tour walks the four sections and switches examples; the Planner tour runs the plan, adds a spare a day, shows the out-of-date state and opens the full result, then puts the plan back. ← → move, Esc closes.
+Two guided tours show the engine's real numbers: the Results tour walks the sections and switches examples; the Planner tour runs the plan, adds a spare a day, shows the out-of-date state and opens the full result, then puts the plan back. ← → move, Esc closes.
 
 The **Planner** runs the full engine (fixes, turn-pattern search, watch a week, backtesting) in the visitor's browser. Nothing is sent to a server, but it's a personal public site: use public or synthetic values only. Saving runs in the browser is opt-in, and one button clears everything the site stores.
 
 ## Describing your unit
 
-Each config describes one unit's pattern. The three synthetic examples show a 2-go, 3-go, and 4-go unit.
+Each config describes one unit's pattern. The synthetic examples are the 2-Go Unit (`configs/public/two_go_unit.json`, built from the original TPS defaults) and a 2-go, 3-go and 4-go week.
 
 | Config field | What it sets |
 | --- | --- |
@@ -103,7 +111,7 @@ The **Check the model against past weeks** section loads a history file (one row
 
 ## Analyst tools: three views of the same run
 
-The Results page and the Planner lead with four sections (the answer, why weeks fail, what to change, how sure). Under **Analyst tools**, a toggle switches depth without changing the run. These tools are next in line for a redesign, one at a time:
+The Results page and the Planner lead with five sections (the answer, why weeks fail, what to change, risk, how sure), each with its **Deeper dive** drawer of analyst tools. The Planner also keeps the older full view below its result, where a toggle switches depth without changing the run:
 
 | View | Shows |
 | --- | --- |

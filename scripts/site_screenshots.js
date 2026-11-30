@@ -45,6 +45,18 @@ const OUT = `${__dirname}/../site/img`;
   await shot(desk, "why", ".rx-sec:has(#rx-why)", ".rx-daypanel");
   // The first group of changes, ending after its last row.
   await shot(desk, "change", ".rx-sec:has(#rx-fix)", () => document.querySelector(".rx-sec:has(#rx-fix) .rx-group"));
+  // Risk: the matrix and table, without the drawer below.
+  await shot(desk, "risk", ".rx-sec:has(#rx-risk)", () => [...document.querySelectorAll(".rx-sec:has(#rx-risk) > :not(details)")].pop());
+  // The sensitivity lab, started and with fix speed moved up 20%.
+  await desk.evaluate(() => { const d = document.querySelector(".rx-sec:has(#rx-fix) details.dd"); d.open = true; });
+  await desk.waitForTimeout(500);
+  await desk.click(".rx-sec:has(#rx-fix) details.dd .dd-lab button.primary");
+  await desk.waitForFunction(() => document.querySelector(".dd-lab__big") && !document.querySelector(".dd-lab__big.is-busy") && document.querySelector(".dd-lab__near svg"), null, { timeout: 180000 });
+  await desk.evaluate(() => { const i = document.querySelectorAll(".dd-lab__ctl input")[3]; i.value = String(Number(i.value) + 0.2); i.dispatchEvent(new Event("input", { bubbles: true })); });
+  await desk.waitForTimeout(500);
+  await desk.waitForFunction(() => !document.querySelector(".dd-lab__big.is-busy"), null, { timeout: 120000 });
+  await desk.waitForTimeout(400);
+  await shot(desk, "deeper", ".rx-sec:has(#rx-fix) details.dd");
 
   await planner(desk, null, 0);
   await desk.click('[data-goto="2"]'); await desk.waitForTimeout(300);

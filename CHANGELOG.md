@@ -2,6 +2,9 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.18.2] - 2026-11-30
+- **Overview, README and tours catch up with the redesign.** The Overview adds "Risk and the brief" and "Deeper dives" with new screenshots; all screenshots are retaken from this build. The README describes the five Results sections, the risk assessment, the decision brief and the deeper dives, and shows the 2-Go Unit. The Results tour gains a Risk stop and points to the Deeper dives.
+
 ## [0.18.1] - 2026-11-30
 - **Printing the brief is light.** "Print decision brief" now prints from its own small frame holding only the brief and its styles, so the print preview in Chrome and Edge lays out one page instead of re-rendering the whole app from the live page on every setting change, which could stall the browser.
 

@@ -75,7 +75,7 @@
         h("div", { class: "lp-hero__cards" },
           h("div", { class: "card" }, h("strong", { text: "One answer per plan" }), h("p", { text: "The share of weeks that fly every requirement, with its range." })),
           h("div", { class: "card" }, h("strong", { text: "Every number shows its work" }), h("p", { text: "Each failed week traced to its day and its cause." })),
-          h("div", { class: "card" }, h("strong", { text: "Changes tested, not guessed" }), h("p", { text: "Spares, 2407 adds and schedule moves, each run on the same weeks." })))),
+          h("div", { class: "card" }, h("strong", { text: "Changes tested, not guessed" }), h("p", { text: "Spares, 2407 adds and schedule moves, each run on the same weeks, with its risk." })))),
 
       h("section", { class: "lp-found card" },
         h("span", { class: "rx-step", text: "WHAT IT FOUND · EXAMPLE DATA" }),
@@ -101,6 +101,20 @@
 
       h("section", { class: "lp-feature" },
         h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "RISK AND THE BRIEF" }),
+          h("h3", { class: "lp-h", text: "Risk on the Air Force matrix, and a one-page brief." }),
+          h("p", { class: "lp-muted", text: "Each way a week fails becomes a hazard, placed on the DAFI 90-802 risk matrix for the plan as written and with the best change. One button prints a single page a Group Commander can decide from: the bottom line, the options side by side, and the risk before and after." })),
+        frame("courtizy.github.io/tps/#results", "img/risk.webp", "Risk: each hazard on the risk matrix for the plan as written and with the best change, and the one-page decision brief.")),
+
+      h("section", { class: "lp-feature lp-feature--flip" },
+        h("div", { class: "lp-copy" },
+          h("span", { class: "rx-step", text: "DEEPER DIVES" }),
+          h("h3", { class: "lp-h", text: "Move a rate and watch the answer move." }),
+          h("p", { class: "lp-muted", text: "Under every Results section, a Deeper dive holds the analyst tools for that question: a sensitivity lab whose sliders rerun the plan in the browser, sweeps, a two-lever map, the pattern explorer and more. Every chart reads out on hover or tap and downloads as CSV or PNG." })),
+        frame("courtizy.github.io/tps/#results", "img/deeper.webp", "The sensitivity lab: sliders for MC, break, abort and fix rates, with the moved rate drawn across its range.")),
+
+      h("section", { class: "lp-feature" },
+        h("div", { class: "lp-copy" },
           h("span", { class: "rx-step", text: "PLAN IT YOURSELF" }),
           h("h3", { class: "lp-h", text: "Four steps. Run on the last one." }),
           h("p", { class: "lp-muted", text: "Unit, week, rates and fixes, covering losses. The model loads while you type, runs 10,000 weeks in seconds, and nothing you enter leaves the browser." })),
@@ -117,9 +131,9 @@
         h("h3", { class: "lp-h", text: "Also in the app" }),
         h("div", { class: "lp-cards" },
           h("div", { class: "card" }, h("strong", { text: "Watch any week" }), h("p", { class: "lp-muted", text: "Replay one simulated week launch by launch, with why it failed." })),
-          h("div", { class: "card" }, h("strong", { text: "Find a better pattern" }), h("p", { class: "lp-muted", text: "Search standard turn-pattern shapes for the most sorties the fleet sustains." })),
+          h("div", { class: "card" }, h("strong", { text: "Find a better pattern" }), h("p", { class: "lp-muted", text: "Compare every screened week shape with today's, then run the one you pick." })),
           h("div", { class: "card" }, h("strong", { text: "A record of every run" }), h("p", { class: "lp-muted", text: "Seed, build and inputs on every result, and a run file you can download." }))),
-        h("p", { class: "lp-muted lp-small", text: "These live under Analyst tools on Results and the Planner." })),
+        h("p", { class: "lp-muted lp-small", text: "These live in the Deeper dive under each Results section, on example results and your own runs." })),
 
       h("section", { class: "lp-phone-row" },
         h("div", { class: "lp-copy" },

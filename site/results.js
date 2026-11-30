@@ -635,7 +635,7 @@
   }
 
   /* ------------------------------------------------------------ live runs (Planner) */
-  // A planner run in the same shape as an exported preset, so the four sections read it the same way.
+  // A planner run in the same shape as an exported preset, so the five sections read it the same way.
   function fromRecord(record, extra = {}) {
     const m = record.metrics, cfg = record.config, rates = cfg.rates || {}, rules = cfg.rules || {}, opts = cfg.options || {};
     const flying = (rules.flying_days || Object.keys(m.daily)).filter((d) => m.daily[d]);
@@ -659,7 +659,7 @@
     };
   }
 
-  // The planner's full result: the same four sections, without the example pickers.
+  // The planner's full result: the same five sections, without the example pickers.
   function renderLive(target, p, onTest, opts = {}) {
     shown.live = p;
     const fixes = p.insights.fixes;
