@@ -570,7 +570,7 @@ const CAUSES = [
   ["lost_first_go_short", "Day started short of aircraft"],
 ];
 const TARGETS = [[0.70, "70% (Yellow)"], [0.85, "85% (Green)"], [0.95, "95%"]];
-const insight = { key: null, fixes: null, risk: null, search: null, margins: null, replicates: null, target: 0.85 };
+const insight = { key: null, fixes: null, risk: null, deeper: null, search: null, margins: null, replicates: null, target: 0.85 };
 
 function sortieRange(m) {
   const d = m.distributions.sorties_flown;
@@ -784,6 +784,15 @@ async function runVariants(record, variants, iterations, onProgress) {
     }
   }));
   return results;
+}
+
+// The deeper-dive data for a planner run [K-1..K-4], about 80 short runs in the worker.
+async function runDeeper(record) {
+  if (busy) return;
+  setBusy(true, "Computing the deeper dive…");
+  try {
+    insight.deeper = await main.request("deeper", { config: JSON.stringify(record.config), seed: record.seed, iterations: Math.min(1000, record.iterations), spread: Math.min(5000, record.iterations) });
+  } catch (err) { console.error(err); insight.deeper = null; } finally { setBusy(false); }
 }
 
 async function testFixes(record) {
@@ -1773,9 +1782,9 @@ function renderResult(record) {
   const days = flying.filter((d) => m.daily[d]);
   const failures = Object.entries(m.failures.failure_mode_counts).filter(([mode]) => mode !== "Full Schedule Not Flown");
   const key = record.metrics_fingerprint + record.seed;
-  if (insight.key !== key) { insight.key = key; insight.fixes = null; insight.risk = null; insight.search = null; insight.margins = null; insight.replicates = null; insight.season = null; }
+  if (insight.key !== key) { insight.key = key; insight.fixes = null; insight.risk = null; insight.search = null; insight.margins = null; insight.replicates = null; insight.season = null; insight.deeper = null; }
   if (staticInsights) {
-    insight.fixes = staticInsights.fixes; insight.risk = staticInsights.risk || null; insight.margins = staticInsights.margins; insight.season = staticInsights.season;
+    insight.fixes = staticInsights.fixes; insight.risk = staticInsights.risk || null; insight.margins = staticInsights.margins; insight.season = staticInsights.season; insight.deeper = staticInsights.deeper || null;
     insight.search = staticInsights.search ? { ...staticInsights.search, gen: { candidates: [] } } : null;
   }
 

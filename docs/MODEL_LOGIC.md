@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.16**
+**Turn Pattern Sustainability, model `tps` 0.17**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -437,6 +437,30 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Rule:** When at least two changes help by a point or more (L-4 when six seeds ran, otherwise the gain on the run's own seed), the two with the largest gains are also tested together, on the same seed. The weekend tiers are alternatives, so only the best of them can be one of the two. On the 2-Go Unit with 1 spare a day, 2407 adds alone hold 89.8% of weeks but adds plus another spare hold 87.6%, because the extra spare ties up aircraft the adds would use.
 **Code:** `L3_levers/levers.py` → `combined_lever`.
 **Test:** `test_two_best_changes_combine`, `test_combined_lever_runs_on_a_real_plan`.
+
+### K-1: Which rate moves the answer most
+**Source:** Model choice; one-at-a-time sensitivity (tornado chart), as in @RISK and Law, *Simulation Modeling and Analysis*, ch. 12.
+**Rule:** Each input moves a step worse and a step better while the others stay as entered: ground abort and break rates by a quarter, fix rates to 85% and 115% of today's speed, and the MC rate by one aircraft. Every trial runs 2,000 weeks on the plan's seed. The bars are sorted by how far the answer swings.
+**Code:** `L3_levers/deeper.py` → `rate_sensitivity`.
+**Test:** `test_sensitivity_moves_one_input_a_step_each_way`.
+
+### K-2: Sweeping one input
+**Source:** Model choice.
+**Rule:** One input runs across a range, 0 to twice today's value (at least 12%) in 25 steps for the ground abort rate, with everything else as entered and every point on the plan's seed. Results draws the sweeps for the plan's sibling examples (other ways of covering losses) on the same axes.
+**Code:** `L3_levers/deeper.py` → `sweep`, `default_sweep_values`.
+**Test:** `test_sweep_runs_each_value_on_the_same_seed`.
+
+### K-3: Two levers at once
+**Source:** Model choice.
+**Rule:** Break rate (today's, 10 points lower to 15 points higher, in steps of 5) against fix speed (70% to 130% of today's), every cell on the plan's seed at 2,000 weeks. Today's cell equals the plan run at the same weeks.
+**Code:** `L3_levers/deeper.py` → `two_lever_grid`.
+**Test:** `test_two_lever_grid_centres_on_today`.
+
+### K-4: How bad the bad weeks are
+**Source:** Model choice.
+**Rule:** Over the run's weeks, count how many fly each number of sorties, lose each number of planned sorties, and have each number of aircraft ready next Monday.
+**Code:** `L3_levers/deeper.py` → `outcome_spread`.
+**Test:** `test_outcome_spread_counts_every_week`.
 
 ### P-1: Weekly targets to test
 **Source:** Unit convention: focus permutations on the tempos that matter.

@@ -144,7 +144,9 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     risk = assess(record["metrics"], [{"label": f["label"], "metrics": f["record"]["metrics"], "cost": f.get("cost", ""),
                                        "group": (f.get("paired") or {}).get("group")}
                                       for f in fixes if f["kind"] != "baseline"])
-    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk,
+    from tps.L3_levers.deeper import deeper_dive
+    deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives
+    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
            "season": season_view(config, min(1000, runs), seed) if has_seasonality(config) else None, "search": None}
     if with_search:
         from tps.L3_levers.patterns import analyze, generate

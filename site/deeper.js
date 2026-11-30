@@ -1,0 +1,400 @@
+/* Deeper dives: the analyst tools, inside each Results section.
+   Display only. Every number comes from the engine (tps.L3_levers.deeper, .risk, the run record);
+   this file draws it, adds hover/tap/keyboard readouts, and downloads each chart as CSV or PNG. */
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const BAR = 0.85;
+  const DAY = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
+  function h(tag, attrs = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : String(v));
+    }
+    for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
+    return node;
+  }
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pct = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? "—" : `${(v * 100).toFixed(d)}%`);
+  const pts = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)} pts`;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
+  const C = () => ({ s1: css("--series-1"), s2: css("--series-2"), s3: css("--series-3"), ink: css("--ink"), ink2: css("--ink-secondary"),
+    line: css("--line"), panel: css("--panel"), bar: css("--status-warning-text"), bad: css("--status-critical"), good: css("--status-good") });
+
+  /* ------------------------------------------------------------ tooltip: hover, tap or keyboard focus */
+  let tip = null, pinned = null;
+  function ensureTip() {
+    if (tip) return;
+    tip = h("div", { class: "dd-tip", role: "status", "aria-live": "polite" });
+    document.body.append(tip);
+    const place = (x, y) => { const r = tip.getBoundingClientRect(); tip.style.left = `${Math.max(8, Math.min(innerWidth - r.width - 8, x + 14))}px`; tip.style.top = `${y - r.height - 12 < 8 ? y + 18 : y - r.height - 12}px`; };
+    const show = (el, x, y) => { tip.innerHTML = el.getAttribute("data-tip"); tip.style.display = "block"; place(x, y); mark(el); };
+    const hide = () => { tip.style.display = "none"; mark(null); };
+    function mark(el) {
+      document.querySelectorAll(".dd-pt.on").forEach((p) => p.classList.remove("on"));
+      const svg = el && el.closest("svg");
+      if (svg && el.dataset.x !== undefined) svg.querySelectorAll(`.dd-pt[data-x="${el.dataset.x}"]`).forEach((p) => p.classList.add("on"));
+    }
+    document.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse" || pinned) return; const el = e.target.closest && e.target.closest("[data-tip]"); if (el) show(el, e.clientX, e.clientY); else hide(); });
+    document.addEventListener("click", (e) => { const el = e.target.closest && e.target.closest("[data-tip]");
+      if (el && e.pointerType !== "mouse") { pinned = el; show(el, e.clientX, e.clientY); } else if (!el) { pinned = null; hide(); } });
+    document.addEventListener("focusin", (e) => { const el = e.target.closest && e.target.closest("[data-tip]"); if (!el) return; const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+    document.addEventListener("focusout", () => { if (!pinned) hide(); });
+    addEventListener("scroll", () => { if (!pinned) hide(); }, { passive: true });
+  }
+
+  /* ------------------------------------------------------------ downloads */
+  function saveBlob(blob, name) {
+    const a = h("a", { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function csv(rows) { return rows.map((r) => r.map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v)).join(",")).join("\n"); }
+  function png(svg, name) {
+    const clone = svg.cloneNode(true), r = svg.getBoundingClientRect(), k = 2;
+    clone.setAttribute("xmlns", NS); clone.setAttribute("width", r.width); clone.setAttribute("height", r.height);
+    clone.querySelectorAll("[data-tip]").forEach((n) => n.removeAttribute("data-tip"));
+    const style = document.createElementNS(NS, "style");
+    style.textContent = `text{font:12px ${css("--font-sans") || "sans-serif"};fill:${css("--ink-secondary")}}.dd-pt{opacity:0}`;
+    clone.prepend(style);
+    const bg = document.createElementNS(NS, "rect"); bg.setAttribute("width", "100%"); bg.setAttribute("height", "100%"); bg.setAttribute("fill", css("--panel"));
+    clone.insertBefore(bg, style.nextSibling);
+    const img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = r.width * k; c.height = r.height * k; const g = c.getContext("2d"); g.scale(k, k); g.drawImage(img, 0, 0); c.toBlob((b) => saveBlob(b, name)); };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`;
+  }
+  function downloads(name, rows, getSvg) {
+    return h("div", { class: "dd-dl no-print" },
+      rows ? h("button", { type: "button", class: "secondary small", onclick: () => saveBlob(new Blob([csv(typeof rows === "function" ? rows() : rows)], { type: "text/csv" }), `${name}.csv`), text: "⬇ CSV" }) : null,
+      getSvg ? h("button", { type: "button", class: "secondary small", onclick: () => { const s = getSvg(); if (s) png(s, `${name}.png`); }, text: "⬇ PNG" }) : null);
+  }
+
+  /* ------------------------------------------------------------ an SVG that redraws to its width */
+  function figure(height, draw) {
+    const box = h("div", { class: "dd-fig", style: `height:${height}px` });
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("role", "img");
+    box.append(svg);
+    let last = 0;
+    const ro = new ResizeObserver(() => { const w = Math.round(svg.clientWidth); if (w && w !== last) { last = w; draw(svg, w, svg.clientHeight); } });
+    ro.observe(svg);
+    box.redraw = () => { if (svg.clientWidth) draw(svg, svg.clientWidth, svg.clientHeight); };
+    box.svg = svg;
+    return box;
+  }
+  const tx = (x, y, s, a = "start", cls = "") => `<text x="${x}" y="${y}" text-anchor="${a}"${cls ? ` class="${cls}"` : ""}>${s}</text>`;
+
+  /* ------------------------------------------------------------ the tools */
+  // [K-1] rate sensitivity: a step worse and better for each input
+  function sensitivity(p) {
+    const d = p.insights.deeper.sensitivity, base = d.base;
+    const fmt = (r, v) => (r.input === "fix_speed" ? `${Math.round(v * 100)}% speed` : r.input === "mc_rate" ? `MC ${pct(v, 0)}` : pct(v, 1));
+    const rows = d.rows;
+    const fig = figure(rows.length * 58 + 40, (svg, W, H) => {
+      const c = C(), m = { l: W < 520 ? 8 : 190, r: 50, t: 24 };
+      const lo = Math.min(...rows.map((r) => Math.min(r.at_lo, r.at_hi)), base) - 0.05, hi = Math.max(...rows.map((r) => Math.max(r.at_lo, r.at_hi)), BAR, base) + 0.03;
+      const X = (v) => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r);
+      let g = "";
+      rows.forEach((r, i) => {
+        const y = m.t + i * 58 + (W < 520 ? 18 : 0);
+        const worse = Math.min(r.at_lo, r.at_hi), better = Math.max(r.at_lo, r.at_hi);
+        const wv = r.at_lo <= r.at_hi ? r.lo : r.hi, bv = wv === r.lo ? r.hi : r.lo;
+        g += W < 520 ? tx(m.l, y - 6, `${esc(r.label)} · ${fmt(r, r.now)} today`, "start", "dd-lab") : tx(m.l - 10, y + 14, esc(r.label), "end", "dd-lab") + tx(m.l - 10, y + 30, `${fmt(r, r.lo)} → ${fmt(r, r.hi)}`, "end");
+        g += `<rect x="${X(worse)}" y="${y}" width="${Math.max(1, X(base) - X(worse))}" height="22" rx="3" fill="${c.s2}" tabindex="0" data-tip="<b>${esc(r.label)}: ${fmt(r, wv)}</b><br>${pct(worse)} of weeks hold (${pts(worse - base)})"/>`;
+        g += `<rect x="${X(base)}" y="${y}" width="${Math.max(1, X(better) - X(base))}" height="22" rx="3" fill="${c.s1}" tabindex="0" data-tip="<b>${esc(r.label)}: ${fmt(r, bv)}</b><br>${pct(better)} of weeks hold (${pts(better - base)})${better >= BAR ? "<br>clears the 85% bar" : ""}"/>`;
+        g += tx(X(worse) - 4, y + 15, pct(worse, 0), "end") + tx(X(better) + 4, y + 15, pct(better, 0));
+      });
+      g += `<line x1="${X(base)}" x2="${X(base)}" y1="${m.t - 10}" y2="${H - 6}" stroke="${c.ink}" stroke-width="2"/>${tx(X(base), m.t - 12, `today ${pct(base)}`, "middle")}`;
+      if (BAR < hi) g += `<line x1="${X(BAR)}" x2="${X(BAR)}" y1="${m.t - 10}" y2="${H - 6}" stroke="${c.bar}" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+      svg.innerHTML = g;
+    });
+    const top = rows[0];
+    return { name: "Rate sensitivity", q: "Which rate moves the answer most?",
+      note: `<b>${esc(top.label)} moves it most:</b> ${pct(Math.min(top.at_lo, top.at_hi))} to ${pct(Math.max(top.at_lo, top.at_hi))} across one step either way. Orange is a step worse, the series colour a step better; each runs ${d.iterations.toLocaleString("en-US")} weeks on the plan's seed.`,
+      body: [legend([["s2", "a step worse"], ["s1", "a step better"], ["ink", "today"], ["bar", "85% bar", true]]), fig],
+      dl: downloads("tps_rate_sensitivity", [["input", "today", "low", "high", "success_at_low", "success_at_high"], ...rows.map((r) => [r.input, r.now, r.lo, r.hi, r.at_lo, r.at_hi])], () => fig.svg) };
+  }
+
+  function legend(items) {
+    return h("div", { class: "dd-legend" }, items.map(([k, label, dashed]) => h("span", {}, h("i", { class: `dd-key dd-key--${k}${dashed ? " is-dash" : ""}` }), label)));
+  }
+
+  // [K-2] one input across a range, for this plan and its siblings
+  function sweep(p, sib) {
+    const own = p.insights.deeper.sweep;
+    const series = [{ name: p.recovery_text || "This plan", x: own.x, y: own.y, own: true }];
+    for (const s of sib) if (s.insights && s.insights.deeper && s.id !== p.id) series.push({ name: s.recovery_text, x: s.insights.deeper.sweep.x, y: s.insights.deeper.sweep.y });
+    const keys = ["s1", "s2", "s3", "s4", "s5"];
+    const off = new Set();
+    const fig = figure(320, (svg, W, H) => {
+      const c = C(), col = (i) => css(`--series-${i + 1}`);
+      const m = { l: 40, r: W < 560 ? 12 : 130, t: 14, b: 38 }, xs = own.x, x0 = xs[0], x1 = xs[xs.length - 1];
+      const X = (v) => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => m.t + (1 - v) * (H - m.t - m.b);
+      let g = "";
+      for (let v = 0; v <= 1.0001; v += 0.2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
+      const step = W < 560 ? Math.ceil(xs.length / 5) : Math.ceil(xs.length / 10);
+      xs.forEach((x, i) => { if (i % step === 0) g += tx(X(x), H - m.b + 16, `${(x * 100).toFixed(x * 100 % 1 ? 1 : 0)}`, "middle"); });
+      g += tx((m.l + W - m.r) / 2, H - 4, "Ground abort rate (%)", "middle");
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>${tx(m.l + 4, Y(BAR) - 5, "85% bar")}`;
+      g += `<line x1="${X(own.now)}" x2="${X(own.now)}" y1="${m.t}" y2="${H - m.b}" stroke="${c.ink}" stroke-dasharray="2 3"/>${tx(X(own.now) + 4, m.t + 10, "today")}`;
+      series.forEach((s, i) => { if (off.has(i)) return;
+        g += `<polyline fill="none" stroke="${col(i)}" stroke-width="${s.own ? 3 : 2}" points="${s.x.map((x, j) => `${X(x)},${Y(s.y[j])}`).join(" ")}"/>`;
+        g += s.x.map((x, j) => `<circle class="dd-pt" data-x="${j}" cx="${X(x)}" cy="${Y(s.y[j])}" r="4" fill="${col(i)}"/>`).join("");
+        if (W >= 560) g += `<text x="${W - m.r + 6}" y="${Y(s.y[s.y.length - 1]) + 4}" class="dd-lab" style="fill:${col(i)}">${esc(s.name)}</text>`; });
+      const cw = (W - m.l - m.r) / (xs.length - 1);
+      xs.forEach((x, j) => { const t = `<b>Ground aborts ${(x * 100).toFixed(1)}%</b>` + series.map((s, i) => (off.has(i) ? "" : `<br><i style="background:${col(i)}"></i>${esc(s.name)}: ${pct(s.y[j])}`)).join("");
+        g += `<rect data-x="${j}" x="${X(x) - cw / 2}" y="${m.t}" width="${cw}" height="${H - m.t - m.b}" fill="transparent" data-tip="${esc(t)}"/>`; });
+      svg.innerHTML = g;
+    });
+    const toggles = h("div", { class: "dd-legend dd-toggles" }, series.map((s, i) => h("button", { type: "button", "aria-pressed": "true",
+      onclick: (e) => { off.has(i) ? off.delete(i) : off.add(i); e.currentTarget.setAttribute("aria-pressed", String(!off.has(i))); fig.redraw(); } },
+      h("i", { class: `dd-key dd-key--${keys[i]}` }), s.name)), h("span", { class: "dd-hint", text: "Tap a plan to hide or show it." }));
+    const edge = (() => { const i = own.y.findIndex((v) => v < BAR); if (i <= 0) return null; const [xa, xb, ya, yb] = [own.x[i - 1], own.x[i], own.y[i - 1], own.y[i]]; return xa + (ya - BAR) / (ya - yb) * (xb - xa); })();
+    return { name: "Sweep one input", q: "Across abort rates, where does each plan fall below 85%?",
+      note: edge !== null ? `<b>This plan holds the bar up to about ${(edge * 100).toFixed(1)}% ground aborts</b>; today is ${(own.now * 100).toFixed(1)}%.` : own.y[0] < BAR ? "<b>This plan is under the bar even with no ground aborts.</b>" : "<b>This plan holds the bar across the whole range.</b>",
+      body: [toggles, fig],
+      dl: downloads("tps_sweep_ground_abort", () => [["ground_abort_rate", ...series.map((s) => s.name)], ...own.x.map((x, j) => [x, ...series.map((s) => s.y[j])])], () => fig.svg) };
+  }
+
+  // [K-3] break rate against fix speed
+  function grid(p) {
+    const g0 = p.insights.deeper.grid, { z } = g0;
+    const bi = g0.break.findIndex((b) => Math.abs(b - g0.now.break) < 1e-6), fi = g0.fix.indexOf(1);
+    const today = bi >= 0 && fi >= 0 ? z[bi][fi] : null;
+    const fig = figure(g0.break.length * 40 + 46, (svg, W, H) => {
+      const c = C(), m = { l: 52, r: 4, t: 30, b: 6 }, cw = (W - m.l - m.r) / g0.fix.length, ch = (H - m.t - m.b) / g0.break.length;
+      let g = tx(4, 14, "break ↓  fix speed →") ;
+      g0.fix.forEach((f, j) => { g += tx(m.l + j * cw + cw / 2, m.t - 6, `${Math.round(f * 100)}%`, "middle"); });
+      g0.break.forEach((b, i) => { g += tx(m.l - 6, m.t + i * ch + ch / 2 + 4, pct(b, 0), "end");
+        z[i].forEach((v, j) => { const now = i === bi && j === fi, ok = v >= BAR;
+          g += `<rect x="${m.l + j * cw + 1}" y="${m.t + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${c.s1}" fill-opacity="${Math.max(0.08, Math.min(1, (v - 0.1) / 0.85))}" stroke="${now ? c.bar : ok ? c.ink : "none"}" stroke-width="${now ? 3 : 1.5}" tabindex="0" data-tip="${esc(`<b>Break ${pct(b, 1)}, fix speed ${Math.round(g0.fix[j] * 100)}%</b><br>${pct(v)} of weeks hold${ok ? " (meets 85%)" : ""}${today !== null ? `<br>${pts(v - today)} vs today` : ""}`)}"/>`;
+          g += `<text x="${m.l + j * cw + cw / 2}" y="${m.t + i * ch + ch / 2 + 4}" text-anchor="middle" class="dd-cell${v > 0.55 ? " is-dark" : ""}" pointer-events="none">${Math.round(v * 100)}</text>`; }); });
+      svg.innerHTML = g;
+    });
+    return { name: "Two-lever map", q: "What if break rate and fix speed both change?",
+      note: `<b>Outlined cells meet 85%.</b> Today (break ${pct(g0.now.break, 1)}, fix speed 100%) is ringed${today !== null ? ` at ${pct(today)}` : ""}. Each cell runs ${g0.iterations.toLocaleString("en-US")} weeks on the plan's seed.`,
+      body: [fig],
+      dl: downloads("tps_two_lever_map", () => [["break_rate \\ fix_speed", ...g0.fix], ...g0.break.map((b, i) => [b, ...z[i]])], () => fig.svg) };
+  }
+
+  // [K-4] outcome spread
+  function spread(p) {
+    const s = p.insights.deeper.spread, m = p.record.metrics, req = m.plan.required_sorties, target = m.recovery.target;
+    const panel = (title, rows, bad, unit) => {
+      const tot = rows.reduce((a, [, n]) => a + n, 0), max = Math.max(...rows.map(([, n]) => n));
+      const fig = figure(190, (svg, W, H) => { const c = C(), mm = { l: 4, r: 4, t: 8, b: 22 }, bw = (W - mm.l - mm.r) / rows.length;
+        let g = "";
+        rows.forEach(([x, n], i) => { const hgt = Math.max(1.5, n / max * (H - mm.t - mm.b));
+          g += `<rect x="${mm.l + i * bw + 1}" y="${H - mm.b - hgt}" width="${Math.max(1, bw - 2)}" height="${hgt}" rx="2" fill="${bad(x) ? c.s2 : c.s1}" tabindex="0" data-tip="${esc(`<b>${x} ${unit}</b><br>${pct(n / tot)} of weeks (${n.toLocaleString("en-US")})`)}"/>`;
+          if (rows.length <= 14 || i % Math.ceil(rows.length / 10) === 0) g += tx(mm.l + i * bw + bw / 2, H - 6, x, "middle"); });
+        svg.innerHTML = g; });
+      return { el: h("div", { class: "dd-hist" }, h("strong", { class: "dd-hist__t", text: title }), fig), fig };
+    };
+    const a = panel("Sorties flown a week", s.flown, (x) => x < req, "sorties"), b = panel("Lost sorties a week", s.lost, (x) => x > 0, "lost"),
+      c2 = panel(`Ready next Monday (needs ${target})`, s.ready, (x) => x < target, "ready");
+    const none = (s.lost.find(([x]) => x === 0) || [0, 0])[1] / s.weeks;
+    return { name: "Outcome spread", q: "How bad are the bad weeks?",
+      note: `<b>${pct(none, 0)} of weeks lose no sortie</b>, yet ${pct(m.probability_success)} meet every requirement: the rest fail on recovery next Monday or a short day. Orange marks weeks short of a requirement.`,
+      body: [h("div", { class: "dd-hists" }, a.el, b.el, c2.el), legend([["s2", "short of a requirement"], ["s1", "meets it"]])],
+      dl: downloads("tps_outcome_spread", () => [["measure", "value", "weeks"], ...s.flown.map(([x, n]) => ["sorties_flown", x, n]), ...s.lost.map(([x, n]) => ["lost_sorties", x, n]), ...s.ready.map(([x, n]) => ["ready_next_monday", x, n])], () => a.fig.svg) };
+  }
+
+  // Through the year (seasonal presets only)
+  function year(p) {
+    const S = p.insights.season;
+    const fig = figure(280, (svg, W, H) => { const c = C(), m = { l: 40, r: 12, t: 12, b: 28 }, n = S.length;
+      const lo = Math.max(0, Math.floor(Math.min(...S.map((d) => d.ci95[0])) * 10) / 10 - 0.05);
+      const X = (i) => m.l + (i + 0.5) / n * (W - m.l - m.r), Y = (v) => m.t + (1 - (v - lo) / (1 - lo)) * (H - m.t - m.b);
+      let g = "";
+      for (let v = Math.ceil(lo * 10) / 10; v <= 1.0001; v += 0.1) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
+      g += `<polygon fill="${c.s1}" fill-opacity=".18" points="${S.map((d, i) => `${X(i)},${Y(d.ci95[1])}`).join(" ")} ${S.map((d, i) => `${X(i)},${Y(d.ci95[0])}`).reverse().join(" ")}"/>`;
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+      g += `<polyline fill="none" stroke="${c.s1}" stroke-width="2.5" points="${S.map((d, i) => `${X(i)},${Y(d.success)}`).join(" ")}"/>`;
+      S.forEach((d, i) => { const t = esc(`<b>${d.month}</b><br>${pct(d.success)} of weeks hold<br>95% range ${pct(d.ci95[0])} to ${pct(d.ci95[1])}${d.note ? `<br>${d.note}` : ""}`);
+        g += `<circle class="dd-pt is-on" cx="${X(i)}" cy="${Y(d.success)}" r="3.5" fill="${c.s1}"/>${tx(X(i), H - 8, W < 520 ? d.month[0] : d.month, "middle")}`;
+        g += `<rect x="${X(i) - (W - m.l - m.r) / n / 2}" y="${m.t}" width="${(W - m.l - m.r) / n}" height="${H - m.t - m.b}" fill="transparent" tabindex="0" data-tip="${t}"/>`; });
+      svg.innerHTML = g; });
+    const lo = [...S].sort((a, b) => a.success - b.success)[0];
+    return { name: "Through the year", q: "Which months run tight?",
+      note: `<b>${lo.month} is the tightest month at ${pct(lo.success)}.</b>${lo.note ? ` ${esc(lo.note)}.` : ""} The band is each month's 95% range.`,
+      body: [fig], dl: downloads("tps_through_the_year", [["month", "success", "ci95_low", "ci95_high", "note"], ...S.map((d) => [d.month, d.success, d.ci95[0], d.ci95[1], d.note || ""])], () => fig.svg) };
+  }
+
+  // Week anatomy: each day and go, from the run record
+  function anatomy(p) {
+    const m = p.record.metrics, days = Object.keys(m.daily).filter((d) => m.daily[d].planned_by_go && m.daily[d].planned_by_go.some((n) => n));
+    const goes = Math.max(...days.map((d) => m.daily[d].planned_by_go.filter((n) => n).length));
+    const maxMiss = Math.max(0.01, ...days.flatMap((d) => (m.daily[d].go_miss_share || []).filter((v) => v !== null)));
+    const table = h("div", { class: "dd-anat", style: `grid-template-columns: 4.5rem repeat(${goes}, minmax(0, 1fr)) minmax(0, 1.2fr)` },
+      h("span", {}), Array.from({ length: goes }, (_, g) => h("span", { class: "dd-anat__h", text: `Go ${g + 1} misses` })), h("span", { class: "dd-anat__h", text: "Spares used" }),
+      days.map((d) => { const r = m.daily[d];
+        return [h("span", { class: "dd-anat__day" }, h("b", { text: d }), h("small", { text: r.planned_by_go.slice(0, goes).join("/") })),
+          Array.from({ length: goes }, (_, g) => { const v = (r.go_miss_share || [])[g];
+            return v === null || v === undefined || !r.planned_by_go[g]
+              ? h("span", { class: "dd-anat__c is-none", text: "no go" })
+              : h("span", { class: "dd-anat__c num", tabindex: "0", style: `--a:${Math.min(1, v / maxMiss)}`,
+                "data-tip": `<b>${DAY[d] || d}, go ${g + 1}</b><br>misses its plan in ${pct(v)} of weeks<br>${r.planned_by_go[g]} sorties planned`, text: pct(v) }); }),
+          h("span", { class: "dd-anat__sp", tabindex: "0", "data-tip": `<b>${DAY[d] || d} spares</b><br>${(r.mean_spares_used || 0).toFixed(2)} used of ${r.spares_planned || 0} a week on average` },
+            h("span", { class: "dd-anat__bar" }, h("i", { style: `width:${r.spares_planned ? Math.min(100, (r.mean_spares_used || 0) / r.spares_planned * 100) : 0}%` })),
+            h("small", { class: "num", text: r.spares_planned ? `${(r.mean_spares_used || 0).toFixed(2)} of ${r.spares_planned}` : "none" }))]; }));
+    const worst = days.flatMap((d) => (m.daily[d].go_miss_share || []).map((v, g) => [v, d, g])).filter(([v]) => v !== null && v !== undefined).sort((a, b) => b[0] - a[0])[0];
+    return { wide: true, name: "Week anatomy", q: "On which day and go are sorties lost?",
+      note: worst ? `<b>${DAY[worst[1]] || worst[1]}'s go ${worst[2] + 1} misses most</b> (${pct(worst[0])} of weeks). Darker cells miss more often.` : "No go missed its plan.",
+      body: [table],
+      dl: downloads("tps_week_anatomy", () => [["day", ...Array.from({ length: goes }, (_, g) => `go${g + 1}_miss_share`), "spares_used", "spares_planned"], ...days.map((d) => [d, ...Array.from({ length: goes }, (_, g) => (m.daily[d].go_miss_share || [])[g] ?? ""), m.daily[d].mean_spares_used, m.daily[d].spares_planned])], null) };
+  }
+
+  // Watch a week: one replayed week, aircraft by aircraft
+  function watch(p) {
+    const reps = p.insights.replays || {}, weeks = p.record.replay_weeks || {};
+    const choices = [["typical_failure", "A typical failure"], ["worst", "The worst week"], ["recovery_only", "Failed only on recovery"], ["typical", "A typical week"]]
+      .filter(([k], i, all) => weeks[k] !== null && weeks[k] !== undefined && reps[String(weeks[k])] && all.findIndex(([j]) => weeks[j] === weeks[k]) === i);
+    if (!choices.length) return null;
+    let cur = choices[0][0];
+    const KIND = { fly: "flying", fix: "in fix", wait: "waiting", down: "down for the week" };
+    const box = h("div", {});
+    const chips = h("div", { class: "dd-tabs" });
+    const note = h("p", { class: "dd-note-inline" });
+    let fig;
+    function paint() {
+      const R = reps[String(weeks[cur])];
+      chips.replaceChildren(...choices.map(([k, label]) => h("button", { type: "button", class: "dd-tab", "aria-selected": String(k === cur), onclick: () => { cur = k; paint(); }, text: `${label} (week ${reps[String(weeks[k])].week})` })));
+      note.innerHTML = `<b>Week ${R.week}:</b> ${esc(R.why.join(" "))}`;
+      const T = Math.min(R.week_hours || 168, 168), DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon"];
+      const at = (t) => `${DN[Math.floor(t / 24)]} ${String(Math.floor(t % 24)).padStart(2, "0")}:${String(Math.round((t % 1) * 60)).padStart(2, "0")}`;
+      fig = figure(Math.max(220, R.tails.length * 26 + 44), (svg, W, H) => { const c = C(), m = { l: 54, r: 8, t: 24, b: 6 };
+        const X = (t) => m.l + Math.min(t, T) / T * (W - m.l - m.r), rh = (H - m.t - m.b) / R.tails.length;
+        const col = { fly: c.s1, fix: c.s2, wait: c.line, down: c.bad };
+        let g = "";
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((d, i) => { g += `<line x1="${X(i * 24)}" x2="${X(i * 24)}" y1="${m.t - 6}" y2="${H - m.b}" stroke="${c.line}"/>${tx(X(i * 24 + 12), m.t - 10, W < 520 ? d[0] : d, "middle")}`; });
+        R.tails.forEach((t, i) => { const y = m.t + i * rh; g += tx(m.l - 8, y + rh / 2 + 4, `Tail ${t.tail}`, "end");
+          t.bars.forEach((b) => { if (b.start >= T) return;
+            g += `<rect x="${X(b.start)}" y="${y + 4}" width="${Math.max(1.5, X(Math.min(b.end, T)) - X(b.start))}" height="${rh - 8}" rx="2" fill="${col[b.kind] || c.line}" data-tip="${esc(`<b>Tail ${t.tail}: ${KIND[b.kind] || b.kind}</b><br>${at(b.start)} to ${at(Math.min(b.end, T))}${b.go ? `<br>go ${b.go}` : ""}`)}"/>`; }); });
+        (R.lost || []).forEach((l) => { g += `<path d="M${X(l.t)} ${m.t - 4} l5 -8 h-10 z" fill="${c.bad}" data-tip="${esc(`<b>Lost sortie</b><br>${DAY[l.day] || l.day}, go ${l.go}`)}"/>`; });
+        svg.innerHTML = g; });
+      box.replaceChildren(chips, fig, legend([["s1", "flying"], ["s2", "in fix"], ["bad", "down for the week"]]), note);
+    }
+    paint();
+    return { name: "Watch a week", q: "What happened in one week, aircraft by aircraft?",
+      note: "Each row is one aircraft. Hover or tap a bar for its times; ▼ marks a lost sortie. The week replays exactly from the run's seed.",
+      body: [box], dl: downloads("tps_watch_a_week", () => { const R = reps[String(weeks[cur])]; return [["tail", "kind", "start_hour", "end_hour"], ...R.tails.flatMap((t) => t.bars.map((b) => [t.tail, b.kind, b.start, b.end]))]; }, () => fig && fig.svg) };
+  }
+
+  // Risk of the plan and of each change [D-4]
+  function risk(p) {
+    const R = p.insights.risk;
+    if (!R) return null;
+    const name = (l) => (window.TPSResults ? window.TPSResults.changeName({ label: l, kind: l.includes(" + ") ? "combined" : "lever", parts: l.split(" + ") }, p.record.config).name : l);
+    let pick = R.recommended || (R.changes[0] && R.changes[0].label);
+    const LV = { L: "Low", M: "Medium", H: "High", EH: "Extremely high" };
+    const box = h("div", { class: "dd-risk" });
+    function paint() {
+      const ch = R.changes.find((c) => c.label === pick);
+      const mx = h("div", { class: "rx-mx rx-mx--sm" }, h("span", {}), R.matrix.columns.map((c) => h("span", { class: "rx-mx__hd", text: c })),
+        R.matrix.rows.map((row) => [h("span", { class: "rx-mx__rh", text: `${row} ${R.matrix.severity[row]}` }),
+          R.matrix.cells[row].map((lvl, i) => { const col = R.matrix.columns[i];
+            const here = R.hazards.map((hz, k) => [hz, k, ch && ch.hazards[hz.id]]).filter(([hz, , r]) => hz.severity === row && (hz.initial.category === col || (r && r.category === col)));
+            const pins = here.flatMap(([hz, k, r]) => [hz.initial.category === col ? h("span", { class: "rx-pin rx-pin--i", text: String(k + 1) }) : null, r && r.category === col ? h("span", { class: "rx-pin rx-pin--r", text: String(k + 1) }) : null]).filter(Boolean);
+            return h("span", { class: `rx-mx__c rx-lvl--${lvl}`, tabindex: "0", "data-tip": `<b>${LV[lvl]}</b><br>${R.matrix.severity[row]}, ${R.matrix.probability[i].name}${here.map(([hz, k]) => `<br>${k + 1}. ${hz.label}`).join("")}` },
+              pins.length ? h("span", { class: "rx-mx__pins" }, pins) : lvl); })]));
+      const rows = [...R.changes].sort((a, b) => b.gain - a.gain);
+      const table = h("table", { class: "data-table dd-risk-table" },
+        h("thead", {}, h("tr", {}, h("th", { text: "Change" }), h("th", { text: "Holds" }), h("th", { text: "Gain, pts" }), h("th", { text: "Risk" }))),
+        h("tbody", {}, h("tr", {}, h("td", { text: "As written" }), h("td", { class: "num", text: pct(p.record.metrics.probability_success) }), h("td", { text: "—" }), h("td", {}, h("span", { class: `rx-lvl rx-lvl--${R.initial_overall}`, text: R.initial_overall }))),
+          rows.map((c) => h("tr", { class: c.label === pick ? "is-sel" : "", tabindex: "0", role: "button", "aria-pressed": String(c.label === pick),
+            onclick: () => { pick = c.label; paint(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick = c.label; paint(); } } },
+            h("td", { text: name(c.label) }), h("td", { class: "num", text: pct(c.probability_success) }), h("td", { class: "num", text: pts(c.gain / 100).replace(" pts", "") }),
+            h("td", {}, h("span", { class: `rx-lvl rx-lvl--${c.overall}`, text: c.overall }))))));
+      const hz = h("table", { class: "data-table dd-risk-hz" }, h("tbody", {}, R.hazards.map((x, k) => { const r = ch && ch.hazards[x.id];
+        return h("tr", {}, h("td", { text: String(k + 1) }), h("td", { text: x.label }), h("td", { class: "num", text: `${pct(x.initial.share)} → ${r ? pct(r.share) : "—"}` })); })));
+      box.replaceChildren(h("div", { class: "dd-risk__l" }, h("p", { class: "rx-small rx-muted", text: `○ as written · ● ${ch ? name(ch.label) : ""}` }), mx, hz), h("div", { class: "dd-risk__r table-wrap" }, table));
+    }
+    paint();
+    return { wide: true, name: "Risk of each change", q: "How does each change move the risk, not just the odds?",
+      note: "Tap a change to place its hazards on the matrix next to the plan as written. Changes are ranked by gain; risk informs the choice.",
+      body: [box], dl: downloads("tps_risk_by_change", () => [["change", "holds", "gain_pts", "overall_risk", ...R.hazards.map((x) => `${x.id}_share`)],
+        ["As written", p.record.metrics.probability_success, 0, R.initial_overall, ...R.hazards.map((x) => x.initial.share)],
+        ...R.changes.map((c) => [c.label, c.probability_success, c.gain, c.overall, ...R.hazards.map((x) => (c.hazards[x.id] || {}).share ?? "")])], null) };
+  }
+
+  // Compare runs: six seeds for this plan and its siblings [L-3]
+  function compare(p, sib) {
+    const list = [p, ...sib.filter((s) => s.id !== p.id)].filter((s) => s.insights && s.insights.paired && s.insights.paired.baseline);
+    if (!list.length) return null;
+    const fig = figure(list.length * 46 + 34, (svg, W, H) => { const c = C(), m = { l: W < 520 ? 96 : 170, r: 64, t: 6, b: 24 };
+      const X = (v) => m.l + v / 100 * (W - m.l - m.r);
+      let g = `<line x1="${X(85)}" x2="${X(85)}" y1="${m.t}" y2="${H - m.b}" stroke="${c.bar}" stroke-dasharray="4 3"/>`;
+      [0, 25, 50, 75, 100].forEach((v) => { g += tx(X(v), H - 6, v, "middle"); });
+      list.forEach((s, i) => { const y = m.t + i * 46 + 20, seeds = s.insights.paired.baseline, mean = seeds.reduce((a, b) => a + b, 0) / seeds.length, col = css(`--series-${i + 1}`);
+        g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="${c.line}"/>${tx(m.l - 8, y + 4, esc(s.recovery_text || s.id), "end", "dd-lab")}`;
+        seeds.forEach((v, k) => { g += `<circle cx="${X(v)}" cy="${y}" r="5" fill="${col}" fill-opacity=".75" tabindex="0" data-tip="${esc(`<b>${s.recovery_text}, seed ${s.insights.paired.seeds[k]}</b><br>${v.toFixed(2)}% of weeks hold`)}"/>`; });
+        g += `<line x1="${X(mean)}" x2="${X(mean)}" y1="${y - 11}" y2="${y + 11}" stroke="${c.ink}" stroke-width="2.5" pointer-events="none"/>${tx(W - m.r + 6, y + 4, `${mean.toFixed(1)}%`)}`; });
+      svg.innerHTML = g; });
+    const spreadPts = (s) => Math.max(...s.insights.paired.baseline) - Math.min(...s.insights.paired.baseline);
+    return { name: "Compare runs", q: "Do six seeds agree, plan by plan?",
+      note: `<b>Each dot is one seed of ${p.insights.paired.runs.toLocaleString("en-US")} weeks.</b> This plan's seeds sit within ${spreadPts(p).toFixed(1)} points, so gaps between plans larger than that are real.`,
+      body: [fig], dl: downloads("tps_compare_runs", () => [["plan", ...list[0].insights.paired.seeds.map((s) => `seed_${s}`)], ...list.map((s) => [s.recovery_text, ...s.insights.paired.baseline])], () => fig.svg) };
+  }
+
+  function exportsTool(p) {
+    const box = h("div", {},
+      h("p", { class: "rx-small" }, "Every chart in these drawers has CSV and PNG buttons. CSV opens in Excel on any computer. ",
+        p.id ? h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download everything behind this page (JSON)" }) : null),
+      h("div", { class: "dd-warn" }, h("strong", { text: "⚠ Python: personal computers only. " }),
+        "Python is usually not allowed on government computers. The engine in the repository runs on a personal machine, with public or synthetic inputs only. Everything it gives is also in these drawers."));
+    return { name: "Downloads", q: "Take the numbers elsewhere.", note: "", body: [box], dl: null };
+  }
+
+  /* ------------------------------------------------------------ the drawer */
+  const SECTIONS = {
+    answer: (p, sib) => [p.insights.deeper && spread(p), p.insights.season && year(p)],
+    why: (p) => [anatomy(p), watch(p)],
+    change: (p, sib) => [p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p)],
+    risk: (p) => [risk(p)],
+    sure: (p, sib) => [compare(p, sib), exportsTool(p)],
+  };
+
+  function drawer(section, p, opts = {}) {
+    ensureTip();
+    let sib = [];
+    let tools = SECTIONS[section](p, sib).filter(Boolean);
+    const needs = !p.insights.deeper && (section === "answer" || section === "change") && opts.onCompute;
+    if (!tools.length && !needs) return null;
+    const det = h("details", { class: "dd no-print" });
+    const sum = h("summary", { class: "dd-sum" }, h("span", { class: "dd-sum__t", text: "Deeper dive" }),
+      h("span", { class: "dd-sum__n", text: tools.length ? tools.map((t) => t.name).join(" · ") : "Compute the analyst tools for this run" }));
+    det.append(sum);
+    let cur = 0;
+    const body = h("div", { class: "dd-body" });
+    const tabs = h("div", { class: "dd-tabs", role: "tablist" });
+    function paint() {
+      tabs.replaceChildren(...(tools.length > 1 ? tools.map((t, i) => h("button", { type: "button", role: "tab", class: "dd-tab", "aria-selected": String(i === cur), onclick: () => { cur = i; paint(); }, text: t.name })) : []));
+      if (!tools.length) {
+        body.replaceChildren(h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep, the two-lever map and the outcome spread take about 80 short runs. They run in this browser in roughly half a minute." }),
+          h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onCompute, text: "Compute the deeper dive" }));
+        return;
+      }
+      const t = tools[cur];
+      body.replaceChildren(h("div", { class: `dd-tool${t.wide ? " dd-tool--wide" : ""}` },
+        h("div", { class: "dd-main" }, h("h3", { class: "dd-name", text: t.name }), h("p", { class: "rx-muted dd-q", text: t.q }), t.body, t.dl),
+        t.note ? h("aside", { class: "dd-note" }) : null));
+      const aside = body.querySelector(".dd-note"); if (aside) aside.innerHTML = t.note;
+    }
+    det.addEventListener("toggle", async () => {
+      if (!det.open) return;
+      paint();
+      if (typeof opts.siblings === "function" && (section === "change" || section === "sure")) {
+        sib = await opts.siblings();
+        const name = tools[cur] && tools[cur].name;
+        tools = SECTIONS[section](p, sib).filter(Boolean);
+        cur = Math.max(0, tools.findIndex((t) => t.name === name));
+        paint();
+      }
+    }, { once: true });
+    det.append(tabs, body);
+    return det;
+  }
+
+  window.TPSDeeper = { drawer };
+})();

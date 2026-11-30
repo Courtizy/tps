@@ -585,7 +585,25 @@
           picker("Week", "scenario", index.scenarios, pick, onPick),
           picker("Losses covered by", "recovery", losses, pick, onPick)),
         keyInputs(p)),
-      h("div", { class: "rx-main" }, answer(p), why(p), change(p), riskSection(p), howSure(p))));
+      h("div", { class: "rx-main" }, withDeeper(p, { siblings: () => siblings(p, index) }))));
+  }
+
+  /* ------------------------------------------------------------ deeper dives */
+  // Each section gets its analyst tools in a "Deeper dive" drawer (site/deeper.js).
+  function withDeeper(p, opts, live = {}) {
+    const secs = [["answer", answer(p)], ["why", why(p)], ["change", live.testCard || change(p)], ["risk", live.testCard ? null : riskSection(p)], ["sure", howSure(p)]];
+    return secs.filter(([, el]) => el).map(([key, el]) => {
+      const d = window.TPSDeeper && window.TPSDeeper.drawer(key, p, opts);
+      if (d) el.append(d);
+      return el;
+    });
+  }
+  // The same unit and week with the other ways of covering losses, for the sweep and seed comparisons.
+  const sibCache = {};
+  function siblings(p, index) {
+    const ids = (index.recovery || []).map((r) => `${p.unit}__${p.scenario}__${r.id}`);
+    return Promise.all(ids.map((id) => sibCache[id] || (sibCache[id] = fetch(`data/preset_${id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null))))
+      .then((list) => list.filter(Boolean).map((s) => ({ ...s, recovery_text: s.recovery === "flex" ? "2407 adds" : s.simulation.inputs.spare_rate ? `${pct(s.simulation.inputs.spare_rate)} spares` : "no spares scheduled" })));
   }
 
   /* ------------------------------------------------------------ live runs (Planner) */
@@ -608,20 +626,20 @@
           spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
       kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
       risk: riskOf(m), days, record,
-      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, paired: null },
+      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, paired: null },
       model_version: record.model_version, commit: record.build_commit,
     };
   }
 
   // The planner's full result: the same four sections, without the example pickers.
-  function renderLive(target, p, onTest) {
+  function renderLive(target, p, onTest, opts = {}) {
     const fixes = p.insights.fixes;
     const testCard = h("section", { class: "card rx-sec" },
       h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
       h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
-    target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, fixes ? riskSection(p) : null, howSure(p)));
+    target.replaceChildren(h("div", { class: "rx-main rx-live" }, withDeeper(p, { onCompute: opts.onDeeper }, { testCard: fixes ? null : testCard })));
   }
 
   window.TPSResults = { render, renderLive, fromRecord, riskOf, changeName, riskText, printBrief, briefSheet };

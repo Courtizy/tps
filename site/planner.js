@@ -125,12 +125,13 @@
     const fixes = insight && insight.key === liveRecord.metrics_fingerprint + liveRecord.seed ? insight.fixes : null;
     const margins = fixes ? insight.margins : null;
     const risk = fixes ? insight.risk : null;
-    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk });
+    const same = insight && insight.key === liveRecord.metrics_fingerprint + liveRecord.seed;
+    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk, deeper: same ? insight.deeper : null, season: same ? insight.season : null });
     window.TPSResults.renderLive(box, p, async () => {
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);
       fullView();
-    });
+    }, { onDeeper: async () => { if (typeof runDeeper === "function") await runDeeper(liveRecord); fullView(); } });
     if (stale()) box.prepend(h("div", { class: "card run-side__stale", role: "status" },
       h("strong", { text: "⚠ Out of date" }), h("span", { text: "The plan changed after this run." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: () => runPlan(), text: "Run again" })));

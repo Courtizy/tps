@@ -1009,3 +1009,71 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   body.print-brief #tps-brief-print { display: block; }
   body.print-brief { background: #fff; }
 }
+
+/* ------------------------------------------------------------ deeper dives (site/deeper.js) */
+.dd { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.dd-sum { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.75rem; min-height: 44px; padding: 0.4rem 0; list-style: none; }
+.dd-sum::-webkit-details-marker { display: none; }
+.dd-sum::before { content: "▸"; color: var(--accent); transition: transform 0.15s; }
+.dd[open] > .dd-sum::before { transform: rotate(90deg); }
+.dd-sum__t { font-weight: 600; color: var(--accent); }
+.dd-sum__n { font-size: 0.85rem; color: var(--ink-secondary); }
+.dd-tabs { display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.25rem 0 0.6rem; scrollbar-width: thin; }
+.dd-tab, .dd-toggles button { flex: none; min-height: 36px; padding: 0.3rem 0.8rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-secondary); font: inherit; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; }
+.dd-tab[aria-selected="true"], .dd-toggles button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dd-toggles button[aria-pressed="false"] { opacity: 0.55; text-decoration: line-through; }
+.dd-tool { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1rem 1.25rem; }
+.dd-name { font-size: 1.05rem; margin: 0; }
+.dd-q { margin: 0.15rem 0 0.6rem; }
+.dd-note { font-size: 0.88rem; line-height: 1.45; color: var(--ink-secondary); border-left: 3px solid var(--accent); padding: 0.2rem 0 0.2rem 0.75rem; align-self: start; }
+.dd-note b { color: var(--ink); }
+.dd-fig { width: 100%; min-width: 0; }
+.dd-fig svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.dd-fig text { font: 12px var(--font-sans); fill: var(--ink-secondary); }
+.dd-fig text.dd-lab { fill: var(--ink); font-weight: 600; }
+.dd-fig text.dd-cell { font: 600 11px var(--font-mono); fill: var(--ink); }
+.dd-fig text.dd-cell.is-dark { fill: #fff; }
+.dd-fig [data-tip] { cursor: pointer; outline: none; }
+.dd-fig [data-tip]:focus-visible { stroke: var(--ink); stroke-width: 2; }
+.dd-pt { opacity: 0; transition: opacity 0.1s; pointer-events: none; }
+.dd-pt.on, .dd-pt.is-on { opacity: 1; }
+.dd-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; align-items: center; font-size: 0.82rem; color: var(--ink-secondary); margin: 0.25rem 0 0.5rem; }
+.dd-legend > span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.dd-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.dd-key.is-dash { height: 0; border-top: 2px dashed var(--status-warning-text); border-radius: 0; width: 16px; }
+.dd-key--s1 { background: var(--series-1); } .dd-key--s2 { background: var(--series-2); } .dd-key--s3 { background: var(--series-3); }
+.dd-key--s4 { background: var(--series-4); } .dd-key--s5 { background: var(--series-5); }
+.dd-key--ink { background: var(--ink); width: 3px; } .dd-key--bad { background: var(--status-critical); }
+.dd-hint { font-size: 0.8rem; color: var(--ink-muted, var(--ink-secondary)); }
+.dd-dl { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.dd-hists { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.dd-hist__t { font-size: 0.85rem; }
+.dd-anat { display: grid; gap: 3px; font-size: 0.82rem; align-items: stretch; }
+.dd-anat__h { font-size: 0.75rem; color: var(--ink-secondary); text-align: center; align-self: end; padding-bottom: 0.2rem; }
+.dd-anat__day { display: flex; flex-direction: column; justify-content: center; }
+.dd-anat__day small { color: var(--ink-secondary); font-family: var(--font-mono); }
+.dd-anat__c { display: grid; place-items: center; min-height: 40px; border-radius: 4px; background: color-mix(in srgb, var(--series-2) calc(var(--a) * 85%), var(--panel)); color: var(--ink); cursor: pointer; border: 1px solid var(--line); }
+.dd-anat__c.is-none { background: transparent; color: var(--ink-secondary); border-style: dashed; cursor: default; font-size: 0.75rem; }
+.dd-anat__sp { display: flex; flex-direction: column; justify-content: center; gap: 0.2rem; padding: 0 0.4rem; cursor: pointer; }
+.dd-anat__bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.dd-anat__bar i { display: block; height: 100%; background: var(--series-1); }
+.dd-note-inline { font-size: 0.88rem; margin: 0.5rem 0 0; }
+.dd-risk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1rem; }
+.dd-risk-table tr[role="button"] { cursor: pointer; }
+.dd-risk-table tr.is-sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-weight: 600; }
+.dd-risk-hz { margin-top: 0.5rem; font-size: 0.82rem; }
+.rx-mx--sm > span { min-height: 30px; }
+.dd-warn { border: 1px solid var(--status-warning); border-radius: var(--radius-inner, 8px); padding: 0.6rem 0.8rem; font-size: 0.88rem; background: color-mix(in srgb, var(--status-warning) 10%, transparent); }
+.dd-tip { position: fixed; z-index: 1000; display: none; max-width: 17rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--ink); color: var(--panel); font-size: 0.8rem; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
+.dd-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 0.3rem; }
+@media (max-width: 760px) {
+  .dd-tool { grid-template-columns: minmax(0, 1fr); }
+  .dd-note { order: -1; }
+  .dd-hists, .dd-risk { grid-template-columns: minmax(0, 1fr); }
+}
+.dd-tool--wide { grid-template-columns: minmax(0, 1fr); }
+.dd-tool--wide .dd-note { order: -1; }
+.dd-risk-hz td:nth-child(2) { text-align: left; }
+.dd-risk-table td:first-child { min-width: 9rem; }
+.dd-risk-table td, .dd-risk-table th { padding: 0.35rem 0.4rem; }
+@media (max-width: 760px) { .dd-risk-table { font-size: 0.82rem; } .dd-risk-table td:first-child { min-width: 0; } }
