@@ -660,9 +660,10 @@ Other settings (commit, spare rate, goes, weekend hours, first-day rule) come fr
 **Rule:** `run_backtest` runs the whole backtest in Python exactly as the browser does: prepare the weeks (B-1, B-5), predict each with the engine (2,000 simulated weeks, seed 42 by default), and score them (B-3). The private front door (`app/run_private.py`) runs it on `private/history.csv`, or any file given with `--history`, against the first config, with `--times planned|flown` and `--lookback`. It prints the summary and writes `backtest.json` and `backtest_weeks.csv` (one row per week) to `private/data` and the private site. The private Method page then marks "Backtest against real past weeks" as **Done locally** and shows the results. `private/` is gitignored, and the public site never has a backtest file, so there it stays **Planned**.
 **Code:** `L4_evidence/backtest.py` → `run_backtest`, `report_csv`.
 **Test:** `test_private_backtest_runs_in_python_and_writes_its_report`.
+
 ## 12. Risk assessment
 
-The decision brief and the Analyst tools assess the plan and each change in the Air Force risk management format (DAFI 90-802, Jan 2026; DAFPAM 90-803, Mar 2022): identify the hazards, assess them, then compare the risk before and after a control. Risk is information only. Changes are still ranked by gain (L-4).
+The Results Risk section, its Deeper dive and the decision brief assess the plan and each change in the Air Force risk management format (DAFI 90-802, Jan 2026; DAFPAM 90-803, Mar 2022): identify the hazards, assess them, then compare the risk before and after a control. Risk is information only. Changes are still ranked by gain (L-4).
 
 ### D-1: Hazards from a run
 **Source:** DAFPAM 90-803 ¶2.7 (Step 1, identify the hazards); model choice for which hazards.
