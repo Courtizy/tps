@@ -804,6 +804,7 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .lp-found { display: flex; flex-direction: column; gap: 6px; padding: 28px; }
 .lp-found .lp-muted { margin: 0 0 8px; max-width: 760px; }
 .lp-feature { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px; align-items: center; }
+.lp-feature--flip { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
 .lp-feature--flip .lp-copy { order: 2; }
 .lp-feature--wide { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .lp-cap { margin: 0; font-size: 0.85rem; color: var(--ink-muted); text-align: center; }
@@ -830,9 +831,10 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 #m-case h4 { margin: 20px 0 6px; }
 @media (max-width: 860px) {
   .lp { padding: 28px 16px; gap: 48px; }
-  .lp-feature, .lp-phone-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lp-feature, .lp-feature--flip, .lp-phone-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .lp-feature--flip .lp-copy { order: 0; }
   .lp-cards, .lp-three, .lp-stats { grid-template-columns: minmax(0, 1fr); }
   .lp-phones { gap: 8px; }
   .lp-phone img { border-width: 4px; border-radius: 18px; }
 }
+.run-side__rows .num { white-space: nowrap; }

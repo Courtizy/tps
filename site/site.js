@@ -147,7 +147,9 @@
 
   function workedCase() {
     const c = caseNumbers(), p = c.home, inp = p.simulation.inputs;
-    const week = Object.values(p.record.metrics.daily).map((d) => d.planned_by_go.join("/")).join(", ");
+    const daily = p.record.metrics.daily, goes = inp.goes_per_day || 2;
+    const week = (p.record.config.rules.flying_days || Object.keys(daily)).filter((d) => daily[d])
+      .map((d) => daily[d].planned_by_go.slice(0, goes).join("/")).join(", ");
     const sh = (v) => `${inN(v)} weeks in 100`;
     return [
       h("p", { class: "rx-step", text: "WORKED CASE · 4 MINUTE READ" }),

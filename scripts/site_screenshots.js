@@ -9,6 +9,8 @@ const OUT = `${__dirname}/../site/img`;
   const browser = await chromium.launch();
   const desk = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5, colorScheme: "dark" });
   const shot = async (page, name, sel, height) => {
+    // Sticky bars would land in the middle of a full-page clip.
+    await page.addStyleTag({ content: ".app-tabs, .rx-side, .run-side { position: static !important; }" });
     const el = await page.$(sel);
     await el.scrollIntoViewIfNeeded();
     const box = await el.boundingBox();
@@ -42,15 +44,17 @@ const OUT = `${__dirname}/../site/img`;
   await desk.evaluate(() => window.scrollTo(0, 0));
   await shot(desk, "run", "main.layout", 760);
 
+  // Scroll so the element sits just under the sticky tab bar.
+  const top = async (page, find) => { await page.evaluate((src) => { const el = eval(src)(); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "instant" }); }, find.toString()); await page.waitForTimeout(400); };
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark", isMobile: true, hasTouch: true });
   await phone.goto(`${BASE}/#results`); await phone.waitForSelector(".rx-sec"); await phone.waitForTimeout(800);
-  await phone.evaluate(() => document.querySelector(".rx-sec").scrollIntoView({ block: "start" }));
+  await top(phone, () => document.querySelector(".rx-sec"));
   await phone.screenshot({ path: `${OUT}/p-read.png` });
   await planner(phone, 10, 0);
-  await phone.evaluate(() => document.getElementById("stepper").scrollIntoView({ block: "start" }));
+  await top(phone, () => document.getElementById("stepper"));
   await phone.screenshot({ path: `${OUT}/p-plan.png` });
   await planner(phone, 10, 10000);
-  await phone.evaluate(() => document.getElementById("run-side").scrollIntoView({ block: "start" }));
+  await top(phone, () => document.getElementById("run-side"));
   await phone.screenshot({ path: `${OUT}/p-run.png` });
   await browser.close();
 })();
