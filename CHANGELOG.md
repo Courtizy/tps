@@ -2,6 +2,9 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.18.1] - 2026-11-30
+- **Printing the brief is light.** "Print decision brief" now prints from its own small frame holding only the brief and its styles, so the print preview in Chrome and Edge lays out one page instead of re-rendering the whole app from the live page on every setting change, which could stall the browser.
+
 ## [0.18.0] - 2026-11-30
 - **Sensitivity lab (K-5).** The first tool under What to change. Sliders for MC rate, break rate, ground abort rate and fix speed rerun the plan in the browser (2,000 weeks, about a second and a half after the first start). Only the lab's headline and the chart beside it change: the chart runs the input you last moved across its range, with the other sliders as set. "Rerun Results with these rates" runs the changed plan in full in the Planner. On the 2-Go Unit with no spares, fixes 20% faster give 27.2% in the lab and 27.0% on the full 10,000-week rerun.
 - **Pattern explorer.** Under What to change: every week shape the pattern search screened, by sorties a week and odds. Filter by family, show the best shape at each size, hover any dot, and click one to see its week beside today's. "Run this pattern in the Planner" loads that schedule and runs it in full against the real requirement.
