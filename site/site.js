@@ -128,7 +128,7 @@
       h("div", { id: "rx-mount" }),
       h("details", { id: "rx-advanced", class: "card rx-advanced no-print",
         ontoggle: (e) => { if (e.target.open) showPreset(); } },
-        h("summary", {}, h("strong", { text: "Advanced" }),
+        h("summary", {}, h("strong", { text: "Analyst tools" }),
           h("span", { class: "note", text: " · all the numbers, watch a week, pattern search, SUTE, seasons and run records" })),
         h("p", { class: "note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" })),
         h("div", { id: "res-mount" })));

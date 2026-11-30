@@ -757,3 +757,50 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
   .rx-headline { flex-direction: column; gap: 6px; }
 }
 .rx-ki__run{white-space:nowrap;text-align:center}
+
+/* ---------------------------------------------------------------- Planner: four steps, run beside the plan */
+.stepper { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+.stepper button { width: 100%; display: flex; gap: 0.5rem; align-items: flex-start; text-align: left; padding: 0.55rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius-control, 8px); background: transparent; color: var(--ink-secondary); cursor: pointer; font: inherit; }
+.stepper button:hover { border-color: var(--accent); }
+.stepper-n { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--line); }
+.stepper-t { display: flex; flex-direction: column; font-weight: 600; font-size: 0.9rem; line-height: 1.25; min-width: 0; }
+.stepper-t small { font-weight: 400; font-size: 0.75rem; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper button[aria-current="step"] { border-color: var(--brand-fill); box-shadow: inset 0 0 0 1px var(--brand-fill); color: var(--ink); }
+.stepper button[aria-current="step"] .stepper-n { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand-fill); }
+.stepper button.is-done .stepper-n { color: var(--status-good-text, var(--status-good)); border-color: var(--status-good); }
+.step-title { display: flex; flex-direction: column; gap: 0.2rem; margin: 0.25rem 0 0.75rem; font-size: 1.2rem; }
+.step-title:focus { outline: none; }
+.step .rate-grid, .step .row-fields { margin-bottom: 0.75rem; }
+.step-nav { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.step-nav #step-next { margin-left: auto; }
+.step .run-bar { margin-top: 1rem; }
+.planner-full .run-side, body:not(.planner-full) #run-full { display: none; }
+#run-full { display: grid; gap: 1.5rem; min-width: 0; }
+.run-side { display: flex; flex-direction: column; gap: 0.6rem; position: sticky; top: 1rem; }
+.run-side__top { display: flex; justify-content: space-between; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; }
+.run-side__big { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.run-side__pct { font-size: 3rem; font-weight: 700; color: var(--accent); line-height: 1; }
+.run-side__of { color: var(--ink-secondary); max-width: 14rem; }
+.run-side__pills { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.run-side__pills .is-up { color: var(--status-good-text, var(--status-good)); border-color: var(--status-good); }
+.run-side__pills .is-down { color: var(--status-critical-text, var(--status-critical)); border-color: var(--status-critical); }
+.run-side__rows { margin-top: 0.25rem; }
+.run-side__empty { margin: 0; color: var(--ink-secondary); }
+.run-side__open { align-self: flex-start; }
+.run-side.is-stale .run-side__big, .run-side.is-stale .run-side__rows, .run-side.is-stale .run-side__pills { opacity: 0.45; }
+.run-side__stale { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.75rem; border: 1px solid var(--status-warning); border-radius: 10px; color: var(--ink); }
+.run-side__stale strong { color: var(--status-warning-text, var(--status-warning)); }
+.run-side__stale button { align-self: flex-start; }
+#run-advanced > summary { cursor: pointer; }
+#run-advanced[open] > summary { margin-bottom: 1rem; }
+@media (max-width: 920px) {
+  .stepper { display: flex; }
+  .stepper li { flex: 0 0 auto; }
+  .stepper button { width: auto; }
+  .stepper button:not([aria-current="step"]) .stepper-t { display: none; }
+  .stepper li:has([aria-current="step"]) { flex: 1 1 auto; }
+  .step-nav { position: sticky; bottom: 0; background: var(--panel); margin: 1rem -1rem 0; padding: 0.75rem 1rem; z-index: 2; }
+  .run-side { position: static; }
+  .run-side__pct { font-size: 2.5rem; }
+}
+#run-advanced.rx-advanced { max-width: none; margin: 0; }

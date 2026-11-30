@@ -384,6 +384,7 @@ function updateSummaries() {
   set("plan-bar-name", $("name").value || "Untitled plan");
   const sute = pai ? (weekly / (pai * flyingDays(config || {}).length)).toFixed(2) : "0";
   set("plan-bar-sum", `${pai} PAI, ${goes} go${goes > 1 ? "es" : ""}, ${weekly} sorties, SUTE ${sute}`);
+  if (window.TPSPlanner) window.TPSPlanner.onChange();
 }
 
 function setPlanCollapsed(collapsed) {
@@ -523,6 +524,7 @@ async function runPlan() {
   const iterations = Number($("iterations").value);
   const seedText = $("seed").value.trim();
   setBusy(true, "Simulating…");
+  if (window.TPSPlanner) window.TPSPlanner.beforeRun();
   try {
     const record = await main.request("run", {
       config: JSON.stringify(config), iterations, seed: seedText === "" ? null : Number(seedText),
@@ -534,8 +536,7 @@ async function runPlan() {
     staticInsights = null;
     saveToHistory(record);
     renderResult(record);
-    setPlanCollapsed(true);
-    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (window.TPSPlanner) window.TPSPlanner.onRun(record);
   } catch (error) {
     showMessages({ errors: [`The run stopped: ${error.message}`] });
   } finally {
@@ -1723,6 +1724,8 @@ async function loadSeason(record) {
 let liveRecord = null;   // the planner's own latest run, kept separate from any precomputed preset
 window.showLive = () => {
   staticInsights = null;
+  if (window.TPSPlanner) window.TPSPlanner.render();
+  if (!busy && config && window.tpsPendingConfig) takePending();
   if (liveRecord) { lastRecord = liveRecord; renderResult(liveRecord); }
   else { $("result").hidden = true; $("empty").hidden = false; }
 };
@@ -1935,17 +1938,27 @@ function loadConfig(cfg) {
   config = structuredClone(cfg);
   configToForm(config);
   scheduleCheck();
-  $("plan-heading").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /* ------------------------------------------------------------ start up */
+async function takePending() {
+  const pending = window.tpsPendingConfig;
+  if (!pending) return false;
+  window.tpsPendingConfig = null;
+  loadConfig(pending.config);
+  if (window.TPSPlanner) window.TPSPlanner.onLoad(pending.result);
+  return true;
+}
+
 async function loadExamples() {
   const listing = await (await fetch("examples/index.json", { cache: "no-cache" })).json();
   const picker = $("example-picker");
   picker.replaceChildren(...listing.map((item) => el("option", { value: item.file, text: item.name })));
   const load = async () => loadConfig(await (await fetch(`examples/${picker.value}`, { cache: "no-cache" })).json());
   picker.addEventListener("change", load);
-  await load();
+  // Open on the example the Results page shows, or the one it handed over with "Run this example myself".
+  if ([...picker.options].some((o) => o.value === "two_go_unit.json")) picker.value = "two_go_unit.json";
+  await takePending() || await load();
 }
 
 function wireForm() {

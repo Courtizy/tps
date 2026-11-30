@@ -53,8 +53,18 @@
   }
 
   // Risk, in % of weeks [L-5]. Only what the run measured.
+  // What a plan costs the fleet, in % of weeks [L-5]; mirrors risk_of() in scripts/export_site.py.
+  function riskOf(m) {
+    const r = m.reported || {};
+    return { adds_2407_per_week: r.mean_2407_adds_per_week, share_weeks_with_2407_adds: r.share_weeks_with_2407_adds,
+      spares_flown_per_week: r.mean_spare_sorties_per_week, share_weeks_with_spare_flown: r.share_weeks_with_spare_flown,
+      first_go_need: r.first_go_need, share_next_monday_short: r.share_next_monday_below_first_go,
+      recovery_target: m.recovery.target, share_below_recovery_target: m.recovery.share_short,
+      next_monday_ready_mean: m.distributions.next_monday_ready.mean };
+  }
+
   function riskText(fix, base) {
-    const r = fix.risk || {};
+    const r = fix.risk || riskOf(fix.record.metrics);
     const parts = [];
     if (r.share_weeks_with_2407_adds > 0) parts.push(`${pct(r.share_weeks_with_2407_adds)} of weeks need an add`);
     const hours = (fix.cost || "").match(/(\d+) more repair hours/);
@@ -100,7 +110,7 @@
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
         p.recovery === "flex" ? row("2407 adds", "allowed") : null),
-      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself" }));
+      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement }; } }));
   }
 
   /* ------------------------------------------------------------ 1 · the answer */
@@ -133,7 +143,7 @@
         h("span", { class: "rx-pills" },
           h("span", { class: "pill", text: p.live ? "Your run · live" : "Example · precomputed" }),
           h("span", { class: "pill num", text: `${p.simulation.runs_used.toLocaleString("en-US")} weeks · seed ${p.simulation.seed}` }))),
-      h("h1", { id: "rx-answer", class: "rx-answer__title", text: `${p.unit_name}, ${p.scenario_label.toLowerCase()}, ${p.recovery_text}` }),
+      h("h1", { id: "rx-answer", class: "rx-answer__title", text: p.live ? `Your plan, ${p.recovery_text}` : `${p.unit_name}, ${p.scenario_label.toLowerCase()}, ${p.recovery_text}` }),
       h("div", { class: "rx-answer__body" },
         h("div", { class: "rx-answer__main" },
           h("div", { class: "rx-headline" },
@@ -261,7 +271,7 @@
           h("span", { class: "rx-lev__name", text: n.name }),
           n.sub ? h("span", { class: "rx-small", text: n.sub }) : null,
           goal ? h("span", { class: "pill rx-goal-pill", text: "★ Reaches 85%" }) : null,
-          f.risk && f.risk.share_weeks_with_2407_adds > 0 ? h("span", { class: "rx-small", text: `About ${f.risk.adds_2407_per_week.toFixed(1)} adds a week` }) : null,
+          (f.risk || riskOf(f.record.metrics)).share_weeks_with_2407_adds > 0 ? h("span", { class: "rx-small", text: `About ${(f.risk || riskOf(f.record.metrics)).adds_2407_per_week.toFixed(1)} adds a week` }) : null,
           h("span", { class: "rx-small" }, h("span", { class: "rx-risk", text: "Risk: " }), riskText(f, base))),
         h("span", { class: "rx-lev__plot", "aria-hidden": "true" },
           h("span", { class: "rx-lev__line", style: `left:${lo}px;width:${wid}px` }),
@@ -314,9 +324,9 @@
         h("div", { class: "rx-row" }, h("span", { text: "95% range for the headline" }), h("span", { class: "num", text: `${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}%` })),
         seeds ? h("div", { class: "rx-row" }, h("span", { text: `Same week on ${seeds.length} seeds` }), h("span", { class: "num", text: `${Math.min(...seeds).toFixed(1)} to ${Math.max(...seeds).toFixed(1)}%` })) : null,
         h("div", { class: "rx-row" }, h("span", { text: "Weeks simulated" }), h("span", { class: "num", text: sim.runs_used.toLocaleString("en-US") })),
-        h("div", { class: "rx-row" }, h("span", { text: "Checked against real past weeks" }), h("span", { class: "pill rx-pill-sm", text: "Not yet: example inputs only" })),
+        h("div", { class: "rx-row" }, h("span", { text: "Checked against real past weeks" }), h("span", { class: "pill rx-pill-sm", text: p.live ? "Not yet" : "Not yet: example inputs only" })),
         h("div", { class: "rx-row" }, h("span", { text: "Model" }), h("span", { class: "num", text: `${p.model_version} · build ${String(p.commit).slice(0, 7)}` }))),
-      h("p", { class: "rx-muted rx-small", text: "Inputs are synthetic, so this shows the method, not any unit’s readiness. Each simulated week starts fresh from the MC rate; wear that carries from one week to the next isn’t modeled yet." }));
+      h("p", { class: "rx-muted rx-small", text: (p.live ? "The answer is only as good as the rates entered. Each" : "Inputs are synthetic, so this shows the method, not any unit’s readiness. Each")+" simulated week starts fresh from the MC rate; wear that carries from one week to the next isn’t modeled yet." }));
   }
 
   /* ------------------------------------------------------------ page */
@@ -334,5 +344,41 @@
       h("div", { class: "rx-main" }, answer(p), why(p), change(p), howSure(p))));
   }
 
-  window.TPSResults = { render, changeName, riskText };
+  /* ------------------------------------------------------------ live runs (Planner) */
+  // A planner run in the same shape as an exported preset, so the four sections read it the same way.
+  function fromRecord(record, extra = {}) {
+    const m = record.metrics, cfg = record.config, rates = cfg.rates || {}, rules = cfg.rules || {}, opts = cfg.options || {};
+    const flying = (rules.flying_days || Object.keys(m.daily)).filter((d) => m.daily[d]);
+    const days = flying.map((d) => ({ day: d, needed: m.daily[d].aircraft_needed, p_day_met: 1 - m.daily[d].share_missing_schedule,
+      available_p10: m.daily[d].ready_p10, available_p50: m.daily[d].ready_p50, available_p90: m.daily[d].ready_p90 }));
+    const nm = m.distributions.next_monday_ready;
+    days.push({ day: "Next Mon", needed: m.recovery.target, p_day_met: 1 - m.recovery.share_short,
+      available_p10: nm.p10, available_p50: nm.p50, available_p90: nm.p90 });
+    const spare = rules.spare_rate || 0;
+    return {
+      live: true, unit_name: record.name || cfg.name || "Your plan", scenario_label: "Your week",
+      recovery: opts.allow_2407_adds ? "flex" : "spares",
+      recovery_text: opts.allow_2407_adds ? "2407 adds allowed" : spare ? `${pct(spare)} spares` : "no spares scheduled",
+      simulation: { runs_used: m.iterations, seed: record.seed,
+        inputs: { pai: (cfg.inventory || {}).pai, mc_rate: rates.mc_rate, break_rate: rates.break_rate, ground_abort_rate: rates.ground_abort_rate,
+          spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
+      kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
+      risk: riskOf(m), days, record,
+      insights: { fixes: extra.fixes || null, margins: extra.margins || null, paired: null },
+      model_version: record.model_version, commit: record.build_commit,
+    };
+  }
+
+  // The planner's full result: the same four sections, without the example pickers.
+  function renderLive(target, p, onTest) {
+    const fixes = p.insights.fixes;
+    const testCard = h("section", { class: "card rx-sec" },
+      h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
+      h("h2", { class: "rx-title", text: "Test changes against this week" }),
+      h("p", { class: "rx-muted", text: "Runs each change on the same draws as your run, one seed each. Takes a minute or two in this browser." }),
+      h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
+    target.replaceChildren(h("div", { class: "rx-main rx-live" }, answer(p), why(p), fixes ? change(p) : testCard, howSure(p)));
+  }
+
+  window.TPSResults = { render, renderLive, fromRecord, riskOf, changeName, riskText };
 })();
