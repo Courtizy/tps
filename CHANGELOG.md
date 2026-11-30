@@ -7,6 +7,7 @@ All notable changes to Turn Pattern Sustainability. Versions follow semantic ver
 - **What moves the answer (K-1 to K-4).** New engine functions run each rate a step worse and a step better, sweep the ground abort rate, map break rate against fix speed, and count how many weeks fly, lose and recover how much. All run on the plan's seed with per-week streams, so two trials differ only by the input. On the 2-Go Unit with no spares, the ground abort rate moves the answer most (19.6% to 35.8%); with 1 spare a day, fix speed does (62.9% to 89.3%).
 - **Every chart is interactive.** Hover, tap or tab to any bar, cell or point for its numbers; the sweep compares this plan with the other ways of covering losses and each can be hidden; tapping a change places its hazards on the risk matrix. Each chart downloads as CSV or PNG.
 - **Planner runs get the same drawers.** "Compute the deeper dive" runs the tools in the browser in about 10 seconds.
+- **Printing Results gives the one-page brief.** The browser's own Print on Results or a planner result now prints the decision brief too, instead of the whole page (7 pages). The brief no longer depends on the browser's after-print event, which Safari on iPhone and iPad fires before the page is captured.
 - The downloads note warns that Python is usually not allowed on government computers, so running the engine itself is for personal machines with public or synthetic inputs only.
 
 ## [0.16.0] - 2026-11-30
