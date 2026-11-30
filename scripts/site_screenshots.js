@@ -45,7 +45,7 @@ const OUT = `${__dirname}/../site/img`;
   await shot(desk, "run", "main.layout", 760);
 
   // Scroll so the element sits just under the sticky tab bar.
-  const top = async (page, find) => { await page.evaluate((src) => { const el = eval(src)(); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "instant" }); }, find.toString()); await page.waitForTimeout(400); };
+  const top = async (page, find) => { await page.evaluate((src) => { const el = eval(src)(); window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 12, behavior: "instant" }); }, find.toString()); await page.waitForTimeout(400); };
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark", isMobile: true, hasTouch: true });
   await phone.goto(`${BASE}/#results`); await phone.waitForSelector(".rx-sec"); await phone.waitForTimeout(800);
   await top(phone, () => document.querySelector(".rx-sec"));

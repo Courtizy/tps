@@ -64,14 +64,18 @@
     const weeksIn = Math.max(1, Math.round(1 / Math.max(c.share, 0.01)));
     $page("overview").replaceChildren(h("div", { class: "lp" },
       h("section", { class: "lp-hero" },
-        h("h2", { class: "lp-title", text: "Will this flying schedule hold, week after week?" }),
-        h("p", { class: "lp-lead", text: "Enter a unit’s weekly turn pattern and its break, abort and fix rates. TPS plays the week out thousands of times, launch by launch, and shows how often every requirement holds, which day slips, and which changes reliably help." }),
-        h("div", { class: "button-row" },
-          h("a", { class: "button primary", href: "#planner", onclick: tryExample, text: `Try it with the ${p.unit_name}` }),
-          h("a", { class: "button secondary", href: "#results", text: "See the result" }),
-          h("button", { type: "button", class: "button secondary no-print", "data-tour": "results", text: "Take the tour" }),
-          h("a", { class: "button secondary", href: REPO, text: "View the code ↗" })),
-        h("p", { class: "lp-by" }, "Built by ", h("strong", { text: "Jason C. Courtoy" }), ", USAF maintenance officer who built and analyzed flying schedules · Python, Monte Carlo, runs in your browser")),
+        h("div", { class: "lp-hero__copy" },
+          h("p", { class: "lp-eyebrow", text: "01 · Operations" }),
+          h("h2", { class: "lp-title" }, "Will the schedule hold?", h("br"), "Check it before you publish."),
+          h("p", { class: "lp-lead", text: "Enter a unit’s weekly turn pattern and its break, abort and fix rates. TPS plays the week out thousands of times, launch by launch, and shows how often every requirement holds, which day slips, and which changes reliably help." })),
+        h("div", { class: "lp-hero__shot" },
+          h("a", { href: "#results", "aria-label": "Open the Results screen" },
+            frame("courtizy.github.io/tps/#results", "img/results.png", `The Results screen for the ${p.unit_name}: ${pct(c.share, 1)} of simulated weeks meet every requirement.`)),
+          h("span", { class: "lp-cap", text: "The Results screen, example data" })),
+        h("div", { class: "lp-hero__cards" },
+          h("div", { class: "card" }, h("strong", { text: "One answer per plan" }), h("p", { text: "The share of weeks that fly every requirement, with its range." })),
+          h("div", { class: "card" }, h("strong", { text: "Every number shows its work" }), h("p", { text: "Each failed week traced to its day and its cause." })),
+          h("div", { class: "card" }, h("strong", { text: "Changes tested, not guessed" }), h("p", { text: "Spares, 2407 adds and schedule moves, each run on the same weeks." })))),
 
       h("section", { class: "lp-found card" },
         h("span", { class: "rx-step", text: "WHAT IT FOUND · EXAMPLE DATA" }),
@@ -79,11 +83,7 @@
         h("p", { class: "lp-muted", text: `The ${p.unit_name} flies its ${c.required} required sorties in ${inN(c.meetsRequired)} weeks of 100, but with no spares scheduled, one ground abort costs a sortie.` +
           (c.s10 ? ` 1 spare a day lifts it to ${inN(c.s10)}${c.s20 !== null && Math.abs(c.s20 - c.s10) < 0.0005 ? "; 10% and 20% spares turn out identical" : ""}` : "") +
           (c.adds !== null && c.share + c.adds / 100 >= 0.85 ? "; only 2407 adds clear the bar." : ".") }),
-        h("a", { href: "#case", text: "Read the case (4 min) →" })),
-
-      h("section", { class: "lp-feature lp-feature--wide" },
-        frame("courtizy.github.io/tps/#results", "img/results.png", `The Results screen for the ${p.unit_name}: ${pct(c.share, 1)} of simulated weeks meet every requirement.`),
-        h("p", { class: "lp-cap", text: `The results screen, exactly as the app shows it. Example: ${p.unit_name}.` })),
+        h("p", { class: "lp-links" }, h("a", { href: "#results", text: "See the result →" }), h("a", { href: "#case", text: "Read the case (4 min) →" }))),
 
       h("section", { class: "lp-feature" },
         h("div", { class: "lp-copy" },
