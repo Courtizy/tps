@@ -16,6 +16,7 @@ from dataclasses import dataclass, fields
 from random import Random
 from typing import Any
 
+from tps.L1_engine.groups import group_streams, merge_week, week_base
 from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count
 from tps.L0_inputs.schemas import MAX_GOES, DayPlan, Options, Scenario, day_starts, window_key
 
@@ -154,15 +155,31 @@ class _Plan:
     ready_cache: dict[tuple[float, int], float]
 
 
-def compile_plan(scenario: Scenario) -> _Plan:
+@dataclass
+class _GroupedPlan:
+    """A unit of variant groups: one compiled plan per group [V-1]."""
+    names: tuple[str, ...]
+    plans: tuple[_Plan, ...]
+    commit_limit: int
+    week: dict[str, Any]
+
+
+def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
     """Precompute everything about the week that does not depend on random draws."""
+    if scenario.groups:
+        return _GroupedPlan(
+            names=tuple(g.name for g in scenario.groups),
+            plans=tuple(compile_plan(g.scenario) for g in scenario.groups),
+            commit_limit=commit_aircraft(scenario.inventory.pai, scenario.rules),
+            week=week_base(scenario),
+        )
     options = scenario.options
     policy = scenario.rules
     home = scenario.rates
     all_days = policy.all_days
     flying = set(policy.flying_days)
     last = len(all_days) - 1
-    start_mc = floor_count(scenario.inventory.pai * home.mc_rate)
+    start_mc = scenario.inventory.ready_at_start(home.mc_rate)
     commit_limit = commit_aircraft(scenario.inventory.pai, policy)
     allowed = [can_use_long_fix(day, policy) for day in all_days]
     starts = day_starts(scenario)
@@ -269,8 +286,12 @@ def week_rng(seed: int, week: int) -> Random:
 
 
 # [A-3] [A-5]
-def run_compiled_week(plan: _Plan, rng: Random) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Simulate one week from a compiled plan. Returns (day rows, week values)."""
+    if isinstance(plan, _GroupedPlan):   # [V-1]
+        streams = group_streams(rng, len(plan.plans))
+        results = [run_compiled_week(p, r) for p, r in zip(plan.plans, streams)]
+        return merge_week(plan.names, results, plan.commit_limit, plan.week)
     if plan.sheet_breaks is not None:
         break_slots, abort_slots = plan.sheet_breaks, plan.sheet_aborts
     else:

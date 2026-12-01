@@ -2,6 +2,11 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.20.0] - 2026-12-01
+- **Variant groups for mixed fleets.** A unit whose variants can't fly each other's lines can list them under `variant_groups`, each with its own aircraft, week, and (optionally) its own rates, weekly requirement and most spares a day. Each group flies as its own fleet: spares, turns and 2407 adds come only from the same group, and a week passes only if every group flies its own lines, has its own aircraft ready, and is ready for its own next Monday. Commit, the unit's plan limits and the unit's spare cap are checked on the whole unit. Results name the bottleneck group, the play-by-play names each line's group, and the tested changes are built inside the groups that hold least, in the same escalation order (schedule, spares, adds). Rules V-1 to V-7 in `docs/MODEL_LOGIC.md`.
+- **New synthetic example: the Mixed-Variant Unit.** The 2-Go Unit's rates and week, split across made-up groups of 7, 3 and 2 aircraft. Split this way the week holds in 10.8% of 10,000 weeks, against 25.5% for the same week pooled; the 3-aircraft group falls short in 79% of the failed weeks. The Planner form still edits one pooled fleet, so this example opens on Results only.
+- A unit with one variant runs exactly as before: every published number for the other examples is unchanged (golden outputs match).
+
 ## [0.19.1] - 2026-12-01
 - **Today's dot in the pattern explorer answers hover anywhere on it.** The ring marking today's plan had no fill, so its tooltip showed only when the pointer sat on the ring's edge. Found by a scripted check of every Deeper dive tool (tabs, tooltips, CSV and PNG downloads, the lab, the pattern explorer's Planner run, and the Planner's computed deeper dive and risk) on desktop and phone.
 

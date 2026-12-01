@@ -23,7 +23,11 @@ def test_presets_are_valid_and_change_what_they_say():
                 planned = sum(p.daily_sorties for p in sc.schedule.values())
                 if scenario == "surge":
                     assert planned > sum(p.daily_sorties for p in before.schedule.values())
-                    assert not [w for w in plan_warnings(sc) if "above commit" in w]
+                    # Surge adds no day above commit that the same recovery model didn't already have
+                    # (per-group spares can round a mixed fleet over commit before any surge [V-4]).
+                    calm = load_scenario(scenario_config(base, "baseline", recovery))
+                    already = {w.split(":")[0] for w in plan_warnings(calm) if "above commit" in w}
+                    assert not [w for w in plan_warnings(sc) if "above commit" in w and w.split(":")[0] not in already]
                 if scenario == "short_staffed":
                     assert dict(sc.options.weekend_coverage_hours) == {"Sat": 0, "Sun": 0}
                     assert all(a[1] < b[1] or b[1] == 0 for a, b in zip(sc.rates.fix_windows, before.rates.fix_windows))

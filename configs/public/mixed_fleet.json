@@ -1,0 +1,185 @@
+{
+  "schema": "tps-core/1",
+  "name": "Mixed-Variant Unit",
+  "notes": "SYNTHETIC VALUES ONLY. A made-up unit of three variant groups that can't stand in for each other, to show the method. Not any real unit.",
+  "inventory": {
+    "pai": 12
+  },
+  "rates": {
+    "mc_rate": 0.75,
+    "break_rate": 0.265,
+    "ground_abort_rate": 0.064,
+    "fix_windows": [
+      {
+        "hours": 8,
+        "rate": 0.496
+      },
+      {
+        "hours": 12,
+        "rate": 0.607
+      },
+      {
+        "hours": 24,
+        "rate": 0.803
+      }
+    ]
+  },
+  "rules": {
+    "commit_rate": 0.55,
+    "spare_rate": 0.0,
+    "flying_days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri"
+    ],
+    "recovery_days": [
+      "Sat",
+      "Sun",
+      "Next Mon"
+    ],
+    "long_fix_start_day": "Tue",
+    "max_daily_sorties": 7,
+    "max_second_go": 2,
+    "max_day_to_day_delta": 5,
+    "first_day_fix_hours": 8
+  },
+  "variant_groups": {
+    "Variant A": {
+      "pai": 7,
+      "schedule": {
+        "Mon": {
+          "first_go": 3,
+          "second_go": 1
+        },
+        "Tue": {
+          "first_go": 2,
+          "second_go": 1
+        },
+        "Wed": {
+          "first_go": 2,
+          "second_go": 1
+        },
+        "Thu": {
+          "first_go": 2,
+          "second_go": 1
+        },
+        "Fri": {
+          "first_go": 1
+        }
+      }
+    },
+    "Variant B": {
+      "pai": 3,
+      "schedule": {
+        "Mon": {
+          "first_go": 1,
+          "second_go": 1
+        },
+        "Tue": {
+          "first_go": 1,
+          "second_go": 1
+        },
+        "Wed": {
+          "first_go": 1,
+          "second_go": 1
+        },
+        "Thu": {
+          "first_go": 1,
+          "second_go": 1
+        },
+        "Fri": {
+          "first_go": 1
+        }
+      }
+    },
+    "Variant C": {
+      "pai": 2,
+      "schedule": {
+        "Mon": {
+          "first_go": 1
+        },
+        "Tue": {
+          "first_go": 1
+        },
+        "Wed": {
+          "first_go": 1
+        },
+        "Thu": {
+          "first_go": 0
+        },
+        "Fri": {}
+      }
+    }
+  },
+  "success": {
+    "minimum_monday_aircraft": null,
+    "backlog_threshold": null
+  },
+  "options": {
+    "event_mode": "Fully Random",
+    "fix_mode": "Random",
+    "allow_2407_adds": false,
+    "weekend_coverage_hours": {
+      "Sat": 8,
+      "Sun": 0
+    },
+    "repeat_rate": 0.05,
+    "recur_rate": 0.05,
+    "go_profile": {
+      "goes_per_day": 2,
+      "sortie_hours": 2,
+      "turn_hours": 8
+    }
+  },
+  "sources": {
+    "everything": "Synthetic example values: the 2-Go Unit's rates and week, split across three made-up variant groups."
+  },
+  "required_sorties": 24,
+  "seasonality": {
+    "source": "Synthetic seasonal profile, for illustration only",
+    "months": {
+      "Jan": {
+        "abort_scale": 1.4,
+        "note": "Winter weather: more aborts"
+      },
+      "Feb": {
+        "abort_scale": 1.3,
+        "note": "Winter weather: more aborts"
+      },
+      "Mar": {
+        "surge": true,
+        "note": "Exercise surge"
+      },
+      "Jun": {
+        "break_scale": 1.2,
+        "fix_scale": 0.92,
+        "note": "Heat: more breaks, slower fixes"
+      },
+      "Jul": {
+        "break_scale": 1.35,
+        "fix_scale": 0.85,
+        "note": "Peak heat"
+      },
+      "Aug": {
+        "break_scale": 1.3,
+        "fix_scale": 0.88,
+        "note": "Heat: more breaks, slower fixes"
+      },
+      "Sep": {
+        "surge": true,
+        "note": "Fiscal-year-end flying push"
+      },
+      "Nov": {
+        "holiday": true,
+        "note": "Holiday week: one fewer flying day, no weekend repairs"
+      },
+      "Dec": {
+        "holiday": true,
+        "abort_scale": 1.2,
+        "note": "Holidays and leave, winter weather"
+      }
+    }
+  }
+}

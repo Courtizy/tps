@@ -15,6 +15,7 @@ from dataclasses import dataclass, fields
 from random import Random
 from typing import Any
 
+from tps.L1_engine.groups import group_streams, merge_week, week_base
 from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count
 from tps.L0_inputs.schemas import MAX_GOES, DayPlan, Options, Scenario, day_starts, window_key
 
@@ -117,6 +118,25 @@ def run_week(
         if log is not None:
             log.append({"kind": kind, **event})
 
+    if scenario.groups:   # [V-1] each group flies as its own fleet
+        streams = group_streams(rng, len(scenario.groups))
+        results, offset = [], 0
+        for group, stream in zip(scenario.groups, streams):
+            sub: list[dict[str, Any]] | None = [] if log is not None else None
+            results.append(run_week(group.scenario, stream, sub))
+            for event in sub or []:
+                if "tail" in event:
+                    event["tail"] += offset
+                for key in ("lineup", "spares"):
+                    if key in event:
+                        event[key] = [j + offset for j in event[key]]
+                for down in event.get("down", []):
+                    down["tail"] += offset
+                log.append({**event, "group": group.name})
+            offset += group.scenario.inventory.ready_at_start(group.scenario.rates.mc_rate)
+        return merge_week(tuple(g.name for g in scenario.groups), results,
+                          commit_aircraft(scenario.inventory.pai, scenario.rules), week_base(scenario))
+
     options = scenario.options
     policy = scenario.rules
     home = scenario.rates
@@ -148,7 +168,7 @@ def run_week(
     abort_slots = _place_events(len(slots), home.ground_abort_rate, options.event_mode, rng, 0.75)
 
     # [R-1]
-    start_mc = floor_count(scenario.inventory.pai * home.mc_rate)
+    start_mc = scenario.inventory.ready_at_start(home.mc_rate)   # [R-1]
     fleet = [_Jet(i) for i in range(start_mc)]
     commit_limit = commit_aircraft(scenario.inventory.pai, policy)
     returns: list[tuple[float, int]] = []  # (ready_at, bucket hours)

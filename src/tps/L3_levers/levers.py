@@ -23,6 +23,8 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
     days = rules.flying_days
     weakest = metrics.get("weakest_day")
     variants = [{"label": "As planned", "patch": {}, "kind": "baseline", "group": "baseline", "cost": "None"}]
+    if scenario.groups:
+        return variants + _group_levers(scenario, metrics, commit) + _adds_lever(scenario) + _weekend_levers(scenario)
 
     def over_commit(plan: DayPlan, extra: int) -> bool:
         return aircraft_required(plan, rules) + extra > commit
@@ -81,6 +83,15 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                      + ("" if rules.spares_available is None else f" or at {rules.spares_available} spares"))
             + raises_target(list(room.values())),
         })
+    variants += _adds_lever(scenario)
+    if weakest:
+        variants.extend(_moves(scenario, metrics, weakest, commit))
+    return variants + _weekend_levers(scenario)
+
+
+def _adds_lever(scenario) -> list[dict[str, Any]]:
+    """Allow 2407 adds, for the whole unit (with variant groups, each add comes from the same group)."""
+    variants = []
     if not scenario.options.allow_2407_adds:
         variants.append({
             "label": "Allow 2407 adds",
@@ -90,8 +101,12 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
             "kind": "lever",
             "cost": "Unplanned aircraft each need approval and count against commit afterward",
         })
-    if weakest:
-        variants.extend(_moves(scenario, metrics, weakest, commit))
+    return variants
+
+
+def _weekend_levers(scenario) -> list[dict[str, Any]]:
+    """More weekend repair hours, for the whole unit."""
+    variants = []
     weekend = dict(scenario.options.weekend_coverage_hours)
     sat, sun = weekend.get("Sat", 24), weekend.get("Sun", 24)
     for hours, shifts in ((8, "one 8-hour shift"), (12, "one 12-hour shift"), (24, "two 12-hour shifts")):
@@ -107,6 +122,85 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                 "cost": f"{shifts.capitalize()} Saturday and Sunday: {added} more repair hours a weekend",
             })
     return variants
+
+
+GROUPS_TO_FIX = 2   # the weakest groups get their own changes; the rest hold well enough
+
+
+# [V-7]
+def _group_levers(scenario, metrics: dict[str, Any], commit: int) -> list[dict[str, Any]]:
+    """The same day changes as a pooled unit, made inside the groups that hold least.
+
+    A spare or a moved sortie only helps the group it belongs to, so each change names its
+    group and patches that group's schedule. Commit and the unit's spare cap are checked on
+    the whole unit's day, with the change in it.
+    """
+    by_name = {g["name"]: g for g in (metrics.get("variant_groups") or {}).get("groups", [])}
+    weak = sorted((g for g in scenario.groups if by_name.get(g.name, {}).get("probability_success", 1.0) < 0.995),
+                  key=lambda g: by_name[g.name]["probability_success"])[:GROUPS_TO_FIX]
+    unit_cap = scenario.rules.spares_available
+    days = scenario.rules.flying_days
+    out = []
+
+    def wrap(group, schedule_patch):
+        return {"variant_groups": {group.name: {"schedule": schedule_patch}}}
+
+    def room(group, day) -> bool:
+        """One more spare for this group on this day fits commit and both spare caps."""
+        plan, rules = group.scenario.schedule[day], group.scenario.rules
+        unit_day = scenario.schedule[day]
+        return (plan.first_go > 0
+                and aircraft_required(unit_day, scenario.rules) + 1 <= commit
+                and aircraft_required(plan, rules) + 1 <= group.scenario.inventory.pai
+                and (rules.spares_available is None or day_spares(plan, rules) < rules.spares_available)
+                and (unit_cap is None or (unit_day.spares or 0) < unit_cap))
+
+    for group in weak:
+        g_metrics = by_name[group.name]
+        sched, rules = group.scenario.schedule, group.scenario.rules
+        name = group.name
+        weakest = g_metrics.get("weakest_day")
+        if weakest and room(group, weakest):
+            out.append({
+                "label": f"{name}: one more spare on {weakest}",
+                "group": "maintenance", "escalation": "maintenance", "kind": "lever", "variant_group": name,
+                "patch": wrap(group, {weakest: {"spares": day_spares(sched[weakest], rules) + 1}}),
+                "cost": f"1 more committed {name} aircraft on {weakest} (lines + spares)",
+            })
+        if weakest:
+            plan = sched[weakest]
+            goes = [g for g in plan.goes if g]
+            if len(goes) > 1:
+                fewer = list(plan.goes)
+                fewer[len(goes) - 1] -= 1
+                total = sum(p.daily_sorties for p in scenario.schedule.values()) - 1
+                out.append({
+                    "label": f"{name}: one fewer sortie on {weakest}'s last go",
+                    "group": "scheduling", "escalation": "schedule", "kind": "lever", "variant_group": name,
+                    "patch": wrap(group, {weakest: {GO_NAMES[i]: fewer[i] for i in range(4) if fewer[i] != plan.goes[i]}}),
+                    "cost": "1 fewer sortie planned" + (" (below the weekly requirement)" if total < scenario.required_sorties
+                                                        or (group.required_sorties or 0) > sum(p.daily_sorties for p in sched.values()) - 1 else ""),
+                })
+        open_days = [d for d in days if sched[d].first_go]
+        fits = [d for d in open_days if room(group, d)]
+        if fits and fits != [weakest]:
+            out.append({
+                "label": f"{name}: one more spare every day" if len(fits) == len(open_days) else f"{name}: one more spare where commit allows",
+                "group": "maintenance", "escalation": "maintenance", "kind": "lever", "variant_group": name,
+                "patch": wrap(group, {d: {"spares": day_spares(sched[d], rules) + 1} for d in fits}),
+                "cost": f"1 more committed {name} aircraft on {len(fits)} of {len(open_days)} days",
+            })
+        if weakest:
+            # [L-2] move a sortie within the group: its own aircraft, with the unit's commit checked
+            for move in _moves(group.scenario, g_metrics, weakest, group.scenario.inventory.pai):
+                unit_ok = all(
+                    aircraft_required(DayPlan(**{**{GO_NAMES[i]: scenario.schedule[d].goes[i] - sched[d].goes[i] + v.get(GO_NAMES[i], sched[d].goes[i])
+                                                   for i in range(4)}, "spares": scenario.schedule[d].spares}), scenario.rules) <= commit
+                    for d, v in move["patch"]["schedule"].items())
+                if unit_ok:
+                    out.append({**move, "label": f"{name}: {move['label'][0].lower()}{move['label'][1:]}", "variant_group": name,
+                                "patch": wrap(group, move["patch"]["schedule"])})
+    return out
 
 
 def _pattern_fits(pattern: tuple[int, ...], rules, commit: int) -> bool:
