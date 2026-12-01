@@ -2,6 +2,9 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.19.1] - 2026-12-01
+- **Today's dot in the pattern explorer answers hover anywhere on it.** The ring marking today's plan had no fill, so its tooltip showed only when the pointer sat on the ring's edge. Found by a scripted check of every Deeper dive tool (tabs, tooltips, CSV and PNG downloads, the lab, the pattern explorer's Planner run, and the Planner's computed deeper dive and risk) on desktop and phone.
+
 ## [0.19.0] - 2026-12-01
 - **Recommendations follow the order units escalate in.** Every change now sits on one step: the schedule (move or drop a sortie, a different week shape), then spares and maintenance, then 2407 adds, which units keep as a last resort. The recommended change is the earliest step that clears the 85% bar; among adds, the one that leans on adds least, so spares carry what they can first. Results, the decision brief, the hub card and the profile card all say why it was picked. On the 2-Go Unit the brief now recommends +1 spare each day, then 2407 adds (89.8%, an add in 12% of weeks) instead of adds alone (96.8%, an add in 74% of weeks), with +1 spare each day as the option before it.
 - **The brief's numbers add up.** Each option's gain is its percentage less today's (80.0% − 25.5% = +54.5), and a recommendation that uses 2407 adds says how often it needs one.
