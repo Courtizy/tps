@@ -2,6 +2,11 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.20.0] - 2026-12-01
+- **Through the year is a seasonality analysis.** It used to show each month's chance on the plan as written, which on the 2-Go Unit was 17% to 29% in every month: the base week's missing spares hid the seasons. Months are now judged with the change Results recommends (on the 2-Go Unit, 1 spare a day, then 2407 adds), so the chart shows what the seasons add on top. For each month the drawer gives its gap from the base week, what drives it (each condition switched off in turn, on the same simulated weeks), and the cheapest change that clears 85%, from the same changes Results tests plus a lighter start to the week, in escalation order. On the 2-Go Unit, 5 months fall below 85%; summer heat is the swing (July 52%, mostly slower fixes), a lighter Monday fixes June and the surge months, and nothing tested clears July or August, so those months need fewer sorties or more aircraft. [R-8]
+- **Honest seasons.** The drawer names the profile's source and says weather enters only as rates; the cause list's Weather row says the same when a profile is loaded, instead of "not modeled yet". The synthetic profile's notes say "higher abort rate", not "weather".
+- **A season profile editor in the Planner.** Step 3 has "Through the year (season profile)": per month, multipliers on MC, breaks, aborts and fix speed, a holiday week, a surge and a note, plus the profile's source. Monthly rates from the backtest are shown as multipliers on the plan's rates. After "Test the changes", the Planner reruns the months with the recommended change.
+
 ## [0.19.1] - 2026-12-01
 - **Today's dot in the pattern explorer answers hover anywhere on it.** The ring marking today's plan had no fill, so its tooltip showed only when the pointer sat on the ring's edge. Found by a scripted check of every Deeper dive tool (tabs, tooltips, CSV and PNG downloads, the lab, the pattern explorer's Planner run, and the Planner's computed deeper dive and risk) on desktop and phone.
 

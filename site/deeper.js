@@ -206,25 +206,57 @@
       dl: downloads("tps_outcome_spread", () => [["measure", "value", "weeks"], ...s.flown.map(([x, n]) => ["sorties_flown", x, n]), ...s.lost.map(([x, n]) => ["lost_sorties", x, n]), ...s.ready.map(([x, n]) => ["ready_next_monday", x, n])], () => a.fig.svg) };
   }
 
-  // Through the year (seasonal presets only)
+  // Through the year: the seasonality analysis [R-8] (configs with a season profile only)
+  const MONTH = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June", Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December" };
+  const CAUSE_SHORT = { lost_abort_uncovered: "ground abort, no spare left", lost_turn_short: "not fixed in time for a later go", lost_first_go_short: "not ready for the first go" };
+  const ptsShort = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(0)}`;
   function year(p) {
-    const S = p.insights.season;
-    const fig = figure(280, (svg, W, H) => { const c = C(), m = { l: 40, r: 12, t: 12, b: 28 }, n = S.length;
-      const lo = Math.max(0, Math.floor(Math.min(...S.map((d) => d.ci95[0])) * 10) / 10 - 0.05);
+    const A = p.insights.season;
+    if (!A || !Array.isArray(A.months)) return null;   // an older record's month list
+    const S = A.months, bar = A.bar || BAR, base = A.base_week.success;
+    const fixText = (r) => !r.fix ? "Holds as judged"
+      : r.fix.cleared ? `${r.fix.label} → ${pct(r.fix.success, 0)}`
+      : r.fix.steps && r.fix.steps.length ? `Nothing tested clears ${pct(bar, 0)}. Best: ${r.fix.label} → ${pct(r.fix.success, 0)}` : `Nothing tested clears ${pct(bar, 0)}`;
+    const drvText = (r) => r.drivers.length ? r.drivers.map((d) => `${d.label} ${ptsShort(d.effect)}`).join(", ") : (r.changed ? "No measurable effect" : "Base week");
+    const fig = figure(260, (svg, W, H) => { const c = C(), m = { l: 40, r: 12, t: 12, b: 40 }, n = S.length;
+      const lo = Math.max(0, Math.floor(Math.min(base, ...S.map((d) => d.ci95[0])) * 10) / 10 - 0.05);
       const X = (i) => m.l + (i + 0.5) / n * (W - m.l - m.r), Y = (v) => m.t + (1 - (v - lo) / (1 - lo)) * (H - m.t - m.b);
       let g = "";
       for (let v = Math.ceil(lo * 10) / 10; v <= 1.0001; v += 0.1) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
-      g += `<polygon fill="${c.s1}" fill-opacity=".18" points="${S.map((d, i) => `${X(i)},${Y(d.ci95[1])}`).join(" ")} ${S.map((d, i) => `${X(i)},${Y(d.ci95[0])}`).reverse().join(" ")}"/>`;
-      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+      g += `<polygon fill="${c.s1}" fill-opacity=".16" points="${S.map((d, i) => `${X(i)},${Y(d.ci95[1])}`).join(" ")} ${S.map((d, i) => `${X(i)},${Y(d.ci95[0])}`).reverse().join(" ")}"/>`;
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(base)}" y2="${Y(base)}" stroke="${c.ink2}" stroke-width="1.5"/>`;
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(bar)}" y2="${Y(bar)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>`;
       g += `<polyline fill="none" stroke="${c.s1}" stroke-width="2.5" points="${S.map((d, i) => `${X(i)},${Y(d.success)}`).join(" ")}"/>`;
-      S.forEach((d, i) => { const t = esc(`<b>${d.month}</b><br>${pct(d.success)} of weeks hold<br>95% range ${pct(d.ci95[0])} to ${pct(d.ci95[1])}${d.note ? `<br>${d.note}` : ""}`);
-        g += `<circle class="dd-pt is-on" cx="${X(i)}" cy="${Y(d.success)}" r="3.5" fill="${c.s1}"/>${tx(X(i), H - 8, W < 520 ? d.month[0] : d.month, "middle")}`;
+      S.forEach((d, i) => { const below = d.success < bar;
+        const t = esc(`<b>${MONTH[d.month]}</b><br>${pct(d.success)} of weeks hold (95% range ${pct(d.ci95[0], 0)} to ${pct(d.ci95[1], 0)})<br>${pts(d.vs_base)} against the base week` +
+          (d.drivers.length ? `<br>${d.drivers.map((x) => `${x.label}: ${pts(x.effect)}`).join("<br>")}` : "") + (d.note ? `<br><i></i>${d.note}` : "") + `<br><b>To clear ${pct(bar, 0)}:</b> ${fixText(d)}`);
+        g += `<circle class="dd-pt is-on" cx="${X(i)}" cy="${Y(d.success)}" r="${below ? 4.5 : 3.5}" fill="${below ? c.panel : c.s1}" stroke="${c.s1}" stroke-width="2"/>`;
+        g += tx(X(i), H - 22, W < 520 ? d.month[0] : d.month, "middle");
+        if (d.flags.length) g += tx(X(i), H - 6, d.flags.map((f) => (f === "holiday" ? "Hol" : "Surge")).join(" "), "middle", "dd-flag");
         g += `<rect x="${X(i) - (W - m.l - m.r) / n / 2}" y="${m.t}" width="${(W - m.l - m.r) / n}" height="${H - m.t - m.b}" fill="transparent" tabindex="0" data-tip="${t}"/>`; });
       svg.innerHTML = g; });
-    const lo = [...S].sort((a, b) => a.success - b.success)[0];
-    return { name: "Through the year", q: "Which months run tight?",
-      note: `<b>${lo.month} is the tightest month at ${pct(lo.success)}.</b>${lo.note ? ` ${esc(lo.note)}.` : ""} The band is each month's 95% range.`,
-      body: [fig], dl: downloads("tps_through_the_year", [["month", "success", "ci95_low", "ci95_high", "note"], ...S.map((d) => [d.month, d.success, d.ci95[0], d.ci95[1], d.note || ""])], () => fig.svg) };
+    const rows = h("div", { class: "dd-yr", role: "table", "aria-label": "What each month needs" },
+      h("div", { class: "dd-yr__r dd-yr__r--h", role: "row" }, ["Month", "Holds", "What moves it from the base week", `To clear ${pct(bar, 0)}`].map((t) => h("span", { role: "columnheader", text: t }))),
+      S.map((r) => h("div", { class: `dd-yr__r${r.success < bar ? " is-below" : ""}${r.fix && !r.fix.cleared ? " is-unfixed" : ""}`, role: "row" },
+        h("span", { role: "cell", class: "dd-yr__m" }, h("b", { text: r.month }), r.flags.length ? h("small", { text: r.flags.map((f) => (f === "holiday" ? "holiday" : "surge")).join(", ") }) : null),
+        h("span", { role: "cell", class: "num" }, h("b", { text: pct(r.success, 0) }), h("small", { text: r.changed ? ` ${ptsShort(r.vs_base)} pts` : "" })),
+        h("span", { role: "cell", class: "dd-yr__d" }, drvText(r), r.success < bar && r.main_cause ? h("small", { text: `Most losses: ${CAUSE_SHORT[r.main_cause] || r.main_cause}` }) : null),
+        h("span", { role: "cell", class: "dd-yr__f" }, fixText(r), r.fix && r.fix.steps && r.fix.steps.length === 1 && r.fix.steps[0].cost ? h("small", { text: r.fix.steps[0].cost }) : null))));
+    const below = S.filter((r) => r.success < bar), unfixed = S.filter((r) => r.fix && !r.fix.cleared);
+    const worst = [...S].sort((a, b) => a.success - b.success)[0];
+    const top = worst.drivers[0];
+    const list = (xs) => xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+    const judged = A.plan && A.plan !== "As planned" ? `with ${esc(A.plan.charAt(0).toLowerCase() + A.plan.slice(1))}` : "as planned";
+    let note = !below.length ? `<b>Every month holds at ${pct(bar, 0)} or better</b> ${judged}. The tightest is ${MONTH[worst.month]} at ${pct(worst.success, 0)}.`
+      : `<b>${below.length} of 12 months fall below ${pct(bar, 0)}</b> ${judged}: ${list(below.map((r) => r.month))}. ${MONTH[worst.month]} is tightest at ${pct(worst.success, 0)}, ${Math.abs(worst.vs_base * 100).toFixed(0)} pts below the base week${top ? `, mostly from ${esc(top.label.toLowerCase())}` : ""}.`;
+    if (unfixed.length) note += ` No single change or short stack of changes tested clears the bar in ${list(unfixed.map((r) => r.month))}: plan fewer sorties or more aircraft for ${unfixed.length > 1 ? "those months" : "that month"}.`;
+    note += `<br><br><span class="rx-small">Profile: ${esc(A.source || "entered in the plan")}. Seasons enter only as each month's rates, a holiday week or a surge; weather cancellations are not modeled. The base week is ${pct(base, 0)}.</span>`;
+    return { wide: true, name: "Through the year", q: "Which months need more, what would fix them, and why?",
+      note,
+      body: [legend([["s1", "each month, with its 95% range"], ["ink", "the base week"], ["bar", `${pct(bar, 0)} bar`, true]]), fig, rows,
+        h("p", { class: "rx-small", text: `Every month is judged ${A.plan && A.plan !== "As planned" ? `with Results' recommended change (${A.plan})` : "with the plan as written"}, on the same ${A.runs.toLocaleString("en-US")} simulated weeks (seed ${A.seed}). Changes are the ones Results tests plus a lighter start to the week, screened at up to 500 weeks, cheapest first: schedule, then maintenance, then 2407 adds. Driver effects are one at a time and need not add up.` })],
+      dl: downloads("tps_through_the_year", () => [["month", "success", "ci95_low", "ci95_high", "vs_base_week", "drivers", "to_clear_bar", "success_with_it", "clears_bar", "note"],
+        ...S.map((r) => [r.month, r.success, r.ci95[0], r.ci95[1], r.vs_base, r.drivers.map((d) => `${d.driver}:${d.effect.toFixed(3)}`).join(" "), r.fix ? r.fix.label : "", r.fix ? r.fix.success : "", r.fix ? r.fix.cleared : "", r.note || ""])], () => fig.svg) };
   }
 
   // Week anatomy: each day and go, from the run record

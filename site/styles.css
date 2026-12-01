@@ -1115,3 +1115,32 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .dd-nums__g .data-table td:first-child { white-space: normal; }
 /* The older full result view stays in the DOM for the code that fills it, but the drawers replace it. */
 .legacy-view { display: none !important; }
+/* Through the year: the seasonality analysis [R-8] */
+.dd-fig text.dd-flag { font-size: 10px; fill: var(--status-warning-text); }
+.dd-yr { display: grid; gap: 2px; margin-top: 0.75rem; font-size: 0.86rem; }
+.dd-yr__r { display: grid; grid-template-columns: 4.5rem 5.5rem minmax(0, 1fr) minmax(0, 1.3fr); gap: 0.6rem; padding: 0.4rem 0.5rem; border-radius: 6px; align-items: start; }
+.dd-yr__r > span { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.dd-yr__r small { color: var(--ink-secondary); font-size: 0.76rem; }
+.dd-yr__r--h { font-size: 0.76rem; color: var(--ink-secondary); padding-bottom: 0.1rem; }
+.dd-yr__r.is-below { background: color-mix(in srgb, var(--status-warning) 9%, transparent); }
+.dd-yr__r.is-unfixed { background: color-mix(in srgb, var(--status-critical) 10%, transparent); }
+.dd-yr__r.is-unfixed .dd-yr__f { display: block; }
+.dd-yr__r.is-unfixed .dd-yr__f small { display: block; }
+.dd-yr__r.is-unfixed .dd-yr__f::before { content: "✕ "; color: var(--status-critical); font-weight: 700; }
+.dd-yr__r .num { flex-direction: row; align-items: baseline; gap: 0.25rem; }
+@media (max-width: 760px) {
+  .dd-yr__r { grid-template-columns: 3.5rem minmax(0, 1fr); gap: 0.15rem 0.6rem; }
+  .dd-yr__r--h { display: none; }
+  .dd-yr__d, .dd-yr__f { grid-column: 2; }
+}
+/* the season profile editor [R-7] */
+.season-source { max-width: 32rem; margin-bottom: 0.5rem; }
+.season-table { border-collapse: collapse; margin: 0.25rem 0 0.5rem; }
+.season-table th { text-align: left; font-size: 0.8rem; color: var(--ink-2); font-weight: 500; padding: 0 0.5rem 0.25rem 0; white-space: nowrap; }
+.season-table tbody th { color: var(--ink); font-weight: 600; }
+.season-table td { padding: 0.15rem 0.5rem 0.15rem 0; }
+.season-table input[type="number"] { width: 3.6rem; padding: 0.3rem 0.35rem; -moz-appearance: textfield; }
+.season-table input[type="number"]::-webkit-inner-spin-button, .season-table input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.season-table input[type="text"] { width: 12rem; padding: 0.3rem 0.45rem; }
+.season-table th:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; }
+.season-table td:has(input[type="checkbox"]) { text-align: center; }

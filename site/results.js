@@ -257,7 +257,8 @@
         ["Air abort", "Launches, then breaks in flight", "Break rate · a spare on a later go", null],
         ["Supply (parts)", "Inside the fix rates today", "Fix rates · cannibalization", null]]],
       ["Non-maintenance · next model update", [
-        ["Weather", "", "Overscheduling · move sorties", null],
+        p.insights && p.insights.season ? ["Weather", "Cancellations aren't modeled; seasonal abort, break and fix rates are (Through the year)", "Overscheduling · move sorties", null, "rates only"]
+          : ["Weather", "", "Overscheduling · move sorties", null],
         ["Operations", "Aircrew, range or mission changes", "Overscheduling · spares", null],
         ["Other", "ATC, higher headquarters", "Overscheduling", null]]],
     ];
@@ -266,10 +267,10 @@
       h("div", { class: "rx-crow rx-crow--head" }, h("span", { text: `Lost sorties by cause · about ${m.causes.mean_lost_per_week.toFixed(1)} a week` }),
         h("span", { text: "Changes to try (section 3)" }), h("span", { text: "share" })),
       rows.map(([group, list]) => [h("div", { class: "rx-sep", text: group }),
-        list.map(([name, sub, tryText, v]) => h("div", { class: `rx-crow${v === null ? " is-dim" : ""}` },
+        list.map(([name, sub, tryText, v, pill]) => h("div", { class: `rx-crow${v === null ? " is-dim" : ""}` },
           h("span", { class: "rx-crow__name" }, h("span", { text: name }), sub ? h("span", { class: "rx-small", text: sub }) : null),
           h("span", { class: "rx-small", text: tryText }),
-          v === null ? h("span", { class: "pill rx-pill-sm", text: "not modeled yet" }) : h("span", { class: "num", text: v })))]),
+          v === null ? h("span", { class: "pill rx-pill-sm", text: pill || "not modeled yet" }) : h("span", { class: "num", text: v })))]),
       h("div", { class: "rx-sep", text: "Spares used" }),
       h("div", { class: "rx-crow" }, h("span", { class: "rx-crow__name" }, h("span", { text: "Spares flown to cover a loss" }), h("span", { class: "rx-small", text: "How hard the plan leans on its spares" })),
         h("span", { class: "rx-small", text: "Spares (section 3)" }),
