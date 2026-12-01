@@ -120,6 +120,18 @@ def test_verdict_reports_the_shortfall_when_the_requirement_is_out_of_reach():
     assert "No pattern tested flies" in text or "sustains up to" in text or "None of the weekly targets" in text
 
 
+# [P-6]
+def test_confirm_starts_with_the_best_shapes_at_todays_total():
+    gen, results = _screen(example())
+    a = analyze(example(), results, 0.85)
+    cur = a["current"]["weekly_sorties"]
+    same = sorted([r for r in results if not r.get("is_current") and not r["diagnostic"] and r["weekly_sorties"] == cur],
+                  key=lambda r: -r["metrics"]["probability_success"])
+    if same:
+        assert a["confirm"][0] == results.index(same[0])
+    assert len(a["confirm"]) == len(set(a["confirm"])) <= 8
+
+
 def test_web_api_round_trip():
     gen = json.loads(web_api.patterns_generate(json.dumps(example()), json.dumps({"budget": 30, "seed": 2})))
     assert gen["candidates"] and gen["targets"]

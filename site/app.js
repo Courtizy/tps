@@ -804,7 +804,7 @@ async function testFixes(record) {
       box.firstChild.textContent = `Tested ${done} of ${total}…`;
     });
     // [L-6] the two best changes together, then initial and residual risk [D-4]
-    const changes = (list) => JSON.stringify(list.filter((f) => f.kind !== "baseline").map((f) => ({ label: f.label, metrics: f.record.metrics, cost: f.cost })));
+    const changes = (list) => JSON.stringify(list.filter((f) => f.kind !== "baseline").map((f) => ({ label: f.label, metrics: f.record.metrics, cost: f.cost, escalation: f.escalation })));
     const combo = await main.request("combine", { levers: JSON.stringify(variants), base: JSON.stringify(record.metrics), changes: changes(results) });
     if (combo) {
       box.firstChild.textContent = "Testing the two best changes together…";
@@ -895,6 +895,30 @@ async function testPatterns(record) {
   } finally {
     setBusy(false);
   }
+}
+
+// The pattern explorer for a planner run [P-6]: screen about 90 shapes, then rerun the leaders at the
+// run's full length on its seed. Today's plan is the run itself, so confirmed shapes compare on the same weeks.
+async function searchPatterns(record) {
+  if (busy) return;
+  setBusy(true, "Searching week shapes…");
+  try {
+    const gen = await main.request("patterns_generate", { config: JSON.stringify(record.config), options: JSON.stringify({ mode: "band", budget: 90, splits: ["step", "even"], seed: record.seed }) });
+    if (!gen.candidates.length) { insight.search = null; return; }
+    const screenWeeks = Math.min(1000, record.iterations);
+    const results = (await runVariants(record, gen.candidates, screenWeeks, (done, total) => setBusy(true, `Screening shapes ${done} of ${total}…`)))
+      .map((r) => (r.is_current ? { ...r, record: { ...r.record, metrics: record.metrics }, confirmed: true } : r));
+    const analyze = () => main.request("patterns_analyze", { config: JSON.stringify(record.config), results: JSON.stringify(patternPayload(results)), target: insight.target });
+    let analysis = await analyze();
+    if (analysis.confirm.length && record.iterations > screenWeeks) {
+      const confirmed = await runVariants(record, analysis.confirm.map((i) => gen.candidates[i]), record.iterations, (done, total) => setBusy(true, `Confirming leaders ${done} of ${total}…`));
+      analysis.confirm.forEach((i, k) => { results[i] = { ...confirmed[k], confirmed: true }; });
+      analysis = await analyze();
+    }
+    const cfg = record.config;
+    insight.search = { gen, results, analysis, screenWeeks, confirmWeeks: record.iterations,
+      spares: (cfg.rules || {}).spare_rate || 0, adds: Boolean((cfg.options || {}).allow_2407_adds) };
+  } catch (err) { console.error(err); insight.search = null; } finally { setBusy(false); }
 }
 
 async function reanalyze(record) {

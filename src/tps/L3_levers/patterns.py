@@ -392,12 +392,17 @@ def analyze(config: dict[str, Any], results: list[dict[str, Any]], success_targe
             family_rows.append({**top, "family_note": FAMILY_NOTES[family], "tested": len(group)})
     family_rows.sort(key=lambda r: (r["diagnostic"], -r["success"]))
 
-    # Leaders worth confirming with a longer run: the best few per target near or above the bar.
+    # Leaders worth confirming with a longer run: first the best shapes at today's weekly total (the
+    # explorer's headline compares them with today), then the best few per target near the bar.
     confirm = []
+    cur = next((i for i in items if i["is_current"]), None)
+    if cur:
+        same = sorted([i for i in recommendable if i["weekly_sorties"] == cur["weekly_sorties"]], key=lambda i: -i["success"])
+        confirm.extend(i["index"] for i in same[:2] if not i["confirmed"])
     for t in targets:
         group = sorted([i for i in recommendable if i["target"] == t], key=lambda i: -i["success"])
         for i in group[:3]:
-            if i["success"] >= success_target - 0.05 and not i["confirmed"]:
+            if i["success"] >= success_target - 0.05 and not i["confirmed"] and i["index"] not in confirm:
                 confirm.append(i["index"])
     for row in family_rows:
         if not row["diagnostic"] and not row["confirmed"] and row["index"] not in confirm:

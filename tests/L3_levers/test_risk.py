@@ -66,6 +66,46 @@ def test_residual_risk_uses_the_best_helping_change():
     assert assess(base, changes[2:])["recommended"] is None
 
 
+def with_adds(m, share):
+    return {**m, "reported": {"share_weeks_with_2407_adds": share}}
+
+
+def test_recommendation_follows_the_escalation_order():
+    # [D-4] the schedule first, then spares and maintenance, and 2407 adds last
+    base = metrics(0.26, lost=0.74, under=0.14)
+    spare = {"label": "One more spare every day", "escalation": "maintenance", "group": "helps",
+             "metrics": metrics(0.80, lost=0.18)}
+    adds = {"label": "Allow 2407 adds", "escalation": "adds", "group": "helps",
+            "metrics": with_adds(metrics(0.97, lost=0.006), 0.74)}
+    both = {"label": "Allow 2407 adds + One more spare every day", "escalation": "adds", "group": "helps",
+            "metrics": with_adds(metrics(0.90, lost=0.01), 0.12)}
+    # spares fall short of the bar, so adds are needed; the pair leans on adds least
+    out = assess(base, [spare, adds, both])
+    assert out["recommended"] == both["label"]
+    assert "leans on adds least" in out["recommended_reason"]
+    # a spare that clears the bar beats adds with a larger gain
+    enough = {**spare, "metrics": metrics(0.88, lost=0.1)}
+    out = assess(base, [enough, adds, both])
+    assert out["recommended"] == spare["label"] and "without 2407 adds" in out["recommended_reason"]
+    # a schedule change that clears the bar comes before spares
+    move = {"label": "Move one sortie", "escalation": "schedule", "group": "helps", "metrics": metrics(0.86, lost=0.1)}
+    assert assess(base, [enough, adds, move])["recommended"] == "Move one sortie"
+    # nothing clears the bar: the largest gain before adds
+    out = assess(base, [spare, {**adds, "metrics": with_adds(metrics(0.84), 0.7)}])
+    assert out["recommended"] == spare["label"] and "before 2407 adds" in out["recommended_reason"]
+    # callers that don't name the step: a label with 2407 counts as adds
+    plain = assess(base, [{k: v for k, v in c.items() if k != "escalation"} for c in (spare, adds, both)])
+    assert plain["recommended"] == both["label"]
+
+
+def test_combined_change_takes_its_higher_step():
+    # [D-4] a pair with 2407 adds is an adds change
+    levers = [{"label": "Spare", "kind": "lever", "escalation": "maintenance", "patch": {"a": 1}},
+              {"label": "Adds", "kind": "lever", "escalation": "adds", "patch": {"b": 1}}]
+    combo = combined_lever(levers, {"Spare": 50.0, "Adds": 70.0})
+    assert combo["escalation"] == "adds"
+
+
 def test_unit_severity_overrides_the_suggestion():
     # [D-3] severity is the unit's call
     base = metrics(0.9, monday=0.05)

@@ -446,9 +446,20 @@
     const cur = P.find((r) => r.is_current) || P[0];
     const fams = [...new Set(P.filter((r) => !r.is_current).map((r) => r.family))].sort();
     let on = new Set(fams), frontier = true;
-    let sel = P.filter((r) => r.weekly_sorties === cur.weekly_sorties && !r.is_current).sort((a, b) => b.p - a.p)[0] || cur;
+    // A confirmed shape was rerun at full length on the plan's seed, so it compares with today's run on the same weeks.
+    // Diagnostic families (late-week pushes) are shown for comparison but never named as the better shape [P-6].
+    const sameSize = P.filter((r) => r.weekly_sorties === cur.weekly_sorties && !r.is_current && !r.diagnostic);
+    const ranked = (list) => list.sort((a, b) => (b.confirmed ? 1 : 0) - (a.confirmed ? 1 : 0) || b.p - a.p)[0];
+    let sel = ranked([...sameSize]) || cur;
     const xs = P.map((r) => r.weekly_sorties), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1;
-    const est = S.screenWeeks ? ` (screened at ${S.screenWeeks.toLocaleString("en-US")} weeks)` : "";
+    const fullWeeks = (S.confirmWeeks || p.record.metrics.iterations || 0).toLocaleString("en-US");
+    const screenWeeks = S.screenWeeks ? S.screenWeeks.toLocaleString("en-US") : null;
+    const est = screenWeeks ? ` (screened at ${screenWeeks} weeks; the leaders rerun at ${fullWeeks})` : "";
+    const ins = p.simulation && p.simulation.inputs ? p.simulation.inputs : {};
+    const spares = S.spares !== undefined ? S.spares : (ins.spare_rate || 0);
+    const adds = S.adds !== undefined ? S.adds : p.recovery === "flex";
+    const cover = `Every shape is tested with this plan's ${spares ? `${Math.round(spares * 100)}% spares` : "spares (none scheduled)"} and ${adds ? "2407 adds allowed" : "no 2407 adds"}; the search changes the shape of the week, not how losses are covered.`;
+    const how = (r) => (r.confirmed ? `confirmed at ${fullWeeks} weeks` : `estimate, ${screenWeeks || "short"} weeks`);
     const chips = h("div", { class: "dd-tabs dd-chips" });
     function paintChips() {
       chips.replaceChildren(
@@ -474,7 +485,7 @@
       }
       vis.forEach((r) => {
         const isSel = r === sel, jit = ((r.i * 7) % 9 - 4) * (W < 520 ? 0.6 : 1);
-        const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family} · ${r.weekly_sorties} sorties a week${r.sute ? ` · SUTE ${r.sute.toFixed(2)}` : ""}<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today)`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
+        const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family}${r.diagnostic ? " (diagnostic only, not recommended)" : ""} · ${r.weekly_sorties} sorties a week${r.sute ? ` · SUTE ${r.sute.toFixed(2)}` : ""}<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today, ${how(r)})`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
         g += `<circle cx="${X(r.weekly_sorties) + jit}" cy="${Y(r.p)}" r="${r.is_current ? 7 : isSel ? 6 : 4.5}" fill="${r.is_current ? "none" : c.s1}" stroke="${r.is_current ? c.bar : isSel ? c.ink : "none"}" stroke-width="2.5" fill-opacity="${isSel ? 1 : 0.65}" data-i="${r.i}" tabindex="0" role="button" data-tip="${esc(tip)}"/>`;
       });
       svg.innerHTML = g;
@@ -502,14 +513,19 @@
       }, text: "Run this pattern in the Planner" }) : null;
       box.replaceChildren(
         h("div", {}, h("div", { class: "rx-small rx-muted", text: `Today's plan · ${cur.family}` }), h("div", { class: "dd-pat__v num", text: pct(cur.p) }), week(cur, "--status-warning-text")),
-        h("div", {}, h("div", { class: "rx-small rx-muted", text: sel === cur ? "Click a dot to compare" : `${sel.family} · ${sel.weekly_sorties} sorties` }),
+        h("div", {}, h("div", { class: "rx-small rx-muted", text: sel === cur ? "Click a dot to compare" : `${sel.family}${sel.diagnostic ? " (diagnostic only)" : ""} · ${sel.weekly_sorties} sorties · ${how(sel)}` }),
           h("div", { class: "dd-pat__v num dd-pat__v--sel" }, pct(sel.p), h("span", { class: "rx-small", text: ` ${diff}` })), week(sel, "--series-1")),
         sel === cur ? null : h("p", { class: "rx-small dd-pat__foot" }, `${sel.label}. ${size}${sel.fails_short ? ` Fails most: ${sel.fails_short}.` : ""} `, load));
     }
     paintChips();
-    const same = P.filter((r) => r.weekly_sorties === cur.weekly_sorties && !r.is_current).sort((a, b) => b.p - a.p)[0];
+    const same = ranked([...sameSize]);
+    const headline = same ? (same.confirmed && same.p - cur.p < 0.01
+      ? `<b>No shape at ${cur.weekly_sorties} sorties a week beats today's plan by a point or more</b>: the best is ${esc(same.label)} at ${pct(same.p)} against ${pct(cur.p)}, on the same ${fullWeeks} weeks. `
+      : same.confirmed
+      ? `<b>At ${cur.weekly_sorties} sorties a week, the best shape found is ${esc(same.label)} at ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan, on the same ${fullWeeks} weeks. `
+      : `<b>At ${cur.weekly_sorties} sorties a week, the best shape screened is ${esc(same.label)} at about ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan; a short screen can't separate gaps of a point or two. `) : "";
     return { name: "Pattern explorer", q: "Is there a better shape for the week?",
-      note: `${same ? `<b>At ${cur.weekly_sorties} sorties a week, the best shape found is ${esc(same.label)} at ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan. ` : ""}Each dot is one week shape${est}. Filter by family, hover any dot, and click one to see its week beside today's. Rates are estimates until the full run in the Planner confirms them.`,
+      note: `${headline}Each dot is one week shape${est}. ${esc(cover)} Filter by family, hover any dot, and click one to see its week beside today's.`,
       body: [chips, fig, box],
       dl: downloads("tps_patterns", () => [["label", "family", "weekly_sorties", "success", "is_current", "totals"], ...P.map((r) => [r.label, r.family, r.weekly_sorties, r.p, r.is_current ? 1 : 0, r.totals.join("-")])], () => fig.svg) };
   }
@@ -567,7 +583,11 @@
     ensureTip();
     let sib = [];
     const needs = !p.insights.deeper && (section === "answer" || section === "change") && opts.onCompute;
-    const list = () => [...SECTIONS[section](p, sib).filter(Boolean), needs ? {
+    const search = section === "change" && !(p.insights.search && p.insights.search.results) && opts.onSearch ? {
+      name: "Pattern explorer", q: "Is there a better shape for the week?", note: "",
+      body: [h("p", { class: "rx-muted", text: "Builds about 90 week shapes around this plan's weekly total, screens each at 1,000 weeks, then reruns the leaders at this run's full length on the same seed. It keeps this plan's spares and 2407 setting. Takes a minute or more in this browser." }),
+        h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onSearch, text: "Search week shapes" })], dl: null } : null;
+    const list = () => [...SECTIONS[section](p, sib).filter(Boolean), search, needs ? {
       name: section === "change" ? "More tools" : "Outcome spread", q: "Compute the rest of the analyst tools for this run.", note: "",
       body: [h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep, the two-lever map and the outcome spread take about 80 short runs. They run in this browser in about 10 seconds." }),
         h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onCompute, text: "Compute the deeper dive" })], dl: null } : null].filter(Boolean);

@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.18**
+**Turn Pattern Sustainability, model `tps` 0.19**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -518,14 +518,14 @@ Diagnostic-only families are simulated and shown, but never recommended.
 
 ### P-6: Screen, confirm, and verdict
 **Source:** Model choice.
-**Rule:** Every candidate is screened at 1,000 weeks on the same seed. The leaders are re-run at full length and marked confirmed. The verdict states:
+**Rule:** Every candidate is screened on the plan's seed (1,000 weeks in the Planner, 500 for the published examples), with the plan's own spare rate and 2407 setting; the search changes the shape of the week, not how losses are covered. The leaders are re-run at full length on the same seed and marked confirmed: first the two best shapes at today's weekly total, which the pattern explorer compares with today's full run, then the best few per target near the bar, then the best of each family, up to 8. The verdict states:
 - the best pattern for the requirement and where it fails, or that none reaches the success bar;
 - how many families reach the bar;
 - the most sorties the fleet sustains at that bar, and how far that is from the requirement;
 - how the current plan compares.
 
 **Code:** `L3_levers/patterns.py` → `generate`, `analyze`, `_verdict`.
-**Test:** `test_analysis_never_recommends_diagnostic_families`, `test_verdict_reports_the_shortfall_when_the_requirement_is_out_of_reach`.
+**Test:** `test_analysis_never_recommends_diagnostic_families`, `test_verdict_reports_the_shortfall_when_the_requirement_is_out_of_reach`, `test_confirm_starts_with_the_best_shapes_at_todays_total`.
 
 ### P-7: Efficient frontier
 **Source:** Model choice; multi-objective simulation-optimization (Mattila & Virtanen 2014).
@@ -683,11 +683,11 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 **Code:** `L3_levers/risk.py` → `MATRIX`, `risk_level`, `assess`.
 **Test:** `test_matrix_is_the_standard_grid`, `test_unit_severity_overrides_the_suggestion`.
 
-### D-4: Initial and residual risk
-**Source:** DAFPAM 90-803 ¶5.1.5 and ¶5.5.2 (residual risk after controls, compared with the risk before them).
-**Rule:** The plan as written gives the **initial** risk of each hazard. The recommended change is the one with the largest gain among those that clearly help (L-4 when six seeds ran, otherwise a gain of at least 1 point). Its run gives the **residual** risk. Every change also gets its own overall level, the highest level among its hazards, so a change can be compared on risk as well as gain. With no helping change there is no residual column.
-**Code:** `L3_levers/risk.py` → `assess`.
-**Test:** `test_residual_risk_uses_the_best_helping_change`.
+### D-4: Initial and residual risk, and the recommended change
+**Source:** DAFPAM 90-803 ¶5.1.5 and ¶5.5.2 (residual risk after controls, compared with the risk before them). The escalation order is unit practice: 2407 adds are a last resort after spares.
+**Rule:** The plan as written gives the **initial** risk of each hazard. Each change sits on one step of the escalation order: **schedule** (move or drop a sortie, a different week shape), **maintenance** (spares, weekend recovery), then **2407 adds**; a pair of changes sits on its higher step. Among the changes that clearly help (L-4 when six seeds ran, otherwise a gain of at least 1 point), the recommended change is the one with the largest gain on the earliest step that has a change clearing the 85% bar. On the adds step, the change that needs an add in the fewest weeks comes first, so spares carry what they can before adds do. When no change clears the bar, it is the largest gain on the earliest step that helps. The recommendation comes with a one-line reason. Its run gives the **residual** risk. Every change also gets its own overall level, the highest level among its hazards, so a change can be compared on risk as well as gain. With no helping change there is no residual column.
+**Code:** `L3_levers/risk.py` → `assess`, `recommend`; `L3_levers/levers.py` → each lever's `escalation`.
+**Test:** `test_residual_risk_uses_the_best_helping_change`, `test_recommendation_follows_the_escalation_order`, `test_combined_change_takes_its_higher_step`.
 
 ### D-5: Exposure over a year
 **Source:** DAFPAM 90-803 ¶4.2 (exposure as a component of risk); model choice for the year.

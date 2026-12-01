@@ -131,7 +131,8 @@
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);
       fullView();
-    }, { onDeeper: async () => { if (typeof runDeeper === "function") await runDeeper(liveRecord); fullView(); } });
+    }, { onDeeper: async () => { if (typeof runDeeper === "function") await runDeeper(liveRecord); fullView(); },
+      onSearch: async () => { if (typeof searchPatterns === "function") await searchPatterns(liveRecord); fullView(); } });
     if (stale()) box.prepend(h("div", { class: "card run-side__stale", role: "status" },
       h("strong", { text: "⚠ Out of date" }), h("span", { text: "The plan changed after this run." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: () => runPlan(), text: "Run again" })));

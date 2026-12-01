@@ -6,15 +6,31 @@ placed in a category using the DAFPAM 90-803 percentage bands, read per week [D-
 Severity is a judgment the unit makes; the model only suggests one. Probability
 and severity give a risk level on the standard matrix [D-3]. The plan as written
 gives the initial risk; the recommended change gives the residual risk [D-4].
+The recommendation follows the order units escalate in: the schedule first, then
+spares and maintenance, and 2407 adds last [D-4].
 Exposure over a year says how likely a hazard is to happen at least once [D-5].
 
-Risk is information: changes are still ranked by gain, never by risk level.
+Risk is information: changes are listed by gain, never by risk level.
 """
 from __future__ import annotations
 
 from typing import Any
 
 WEEKS_A_YEAR = 52
+BAR = 0.85
+
+# [D-4] The order units reach for changes in: reshape the schedule, then spares and
+# maintenance, and 2407 adds only as a last resort.
+ESCALATION = ("schedule", "maintenance", "adds")
+ESCALATION_NAMES = {"schedule": "a schedule change", "maintenance": "spares or maintenance", "adds": "2407 adds"}
+
+
+def escalation(change: dict[str, Any]) -> str:
+    """A change's step in the escalation order; label-based for callers that don't say."""
+    step = change.get("escalation")
+    if step in ESCALATION:
+        return step
+    return "adds" if "2407" in change.get("label", "") else "maintenance"
 
 # [D-2] DAFPAM 90-803 para 4.5.2.1: A above 10%, B above 1%, C above 0.1%, D above 0.0001%, else E.
 PROBABILITY = (
@@ -99,13 +115,48 @@ def overall(levels: list[str]) -> str:
 
 
 # [D-4]
+def recommend(rows: list[dict[str, Any]], bar: float = BAR) -> tuple[dict[str, Any] | None, str]:
+    """The change to recommend, and why, following the escalation order.
+
+    Among the changes that clearly help: the earliest step of the escalation order that has a
+    change clearing the bar, and within it the largest gain. Within 2407 adds, the change that
+    needs an add in the fewest weeks comes first, so spares carry what they can before adds do.
+    When no change clears the bar, the largest gain at the earliest step that helps.
+    """
+    helping = [r for r in rows if r["helps"]]
+    if not helping:
+        return None, ""
+    reaching = [r for r in helping if r["probability_success"] >= bar]
+    pool = reaching or helping
+    step = min(ESCALATION.index(r["escalation"]) for r in pool)
+    pool = [r for r in pool if ESCALATION.index(r["escalation"]) == step]
+    if ESCALATION[step] == "adds":
+        rec = min(pool, key=lambda r: (round(r["adds_share"], 3), -r["gain"]))
+    else:
+        rec = max(pool, key=lambda r: r["gain"])
+    bar_pct = f"{bar * 100:.0f}%"
+    name = ESCALATION_NAMES[rec["escalation"]]
+    if reaching and step == 0:
+        why = f"The best schedule change that clears the {bar_pct} bar, so no spares or 2407 adds are needed."
+    elif reaching and ESCALATION[step] == "maintenance":
+        why = f"It clears the {bar_pct} bar without 2407 adds, which units keep as a last resort."
+    elif reaching:
+        why = f"No change without 2407 adds clears the {bar_pct} bar. Of those that do, this one leans on adds least."
+    elif ESCALATION[step] == "adds":
+        why = f"No tested change clears the {bar_pct} bar, and only 2407 adds help."
+    else:
+        why = f"No tested change clears the {bar_pct} bar. This is the largest gain from {name}, before 2407 adds."
+    return rec, why
+
+
+# [D-4]
 def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[str, str] | None = None,
-           min_gain: float = 1.0) -> dict[str, Any]:
+           min_gain: float = 1.0, bar: float = BAR) -> dict[str, Any]:
     """Initial risk (the plan), each change's risk, and residual risk under the recommended change.
 
-    base: the plan's metrics. changes: [{"label", "metrics", "cost"?, "group"?}], where group is the
-    paired-seed verdict (L-4) when known. The recommended change is the one with the largest gain
-    among those that clearly help: group "helps" when known, otherwise a gain of at least min_gain points.
+    base: the plan's metrics. changes: [{"label", "metrics", "cost"?, "group"?, "escalation"?}], where
+    group is the paired-seed verdict (L-4) when known, otherwise a gain of at least min_gain points
+    counts as helping. The recommended change follows the escalation order (see recommend).
     """
     severity = severity or {}
     initial = _assess(base, severity)
@@ -116,12 +167,13 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
         helps = ch.get("group") == "helps" if ch.get("group") else gain >= min_gain
         risk = _assess(ch["metrics"], severity)
         shown = [k for k, h in risk.items() if h["always"] or h["share"] > 0 or initial[k]["share"] > 0]
+        reported = ch["metrics"].get("reported", {})
         rows.append({"label": ch["label"], "cost": ch.get("cost", ""), "gain": gain, "helps": helps,
+                     "escalation": escalation(ch), "adds_share": reported.get("share_weeks_with_2407_adds", 0.0),
                      "probability_success": ch["metrics"]["probability_success"],
                      "overall": overall([risk[k]["level"] for k in shown]),
                      "hazards": {k: {f: risk[k][f] for f in ("share", "category", "level", "year")} for k in shown}})
-    helping = sorted((r for r in rows if r["helps"]), key=lambda r: -r["gain"])
-    rec = helping[0] if helping else None
+    rec, why = recommend(rows, bar)
     keys = [k for k, h in initial.items() if h["always"] or h["share"] > 0 or (rec and rec["hazards"].get(k, {}).get("share", 0) > 0)]
     table = []
     for k in keys:
@@ -138,6 +190,8 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
                    + [{"letter": "E", "name": "Unlikely", "above": 0.0}]},
         "initial_overall": overall([r["initial"]["level"] for r in table]),
         "recommended": rec["label"] if rec else None,
+        "recommended_reason": why,
+        "escalation": list(ESCALATION),
         "residual_overall": overall([r["residual"]["level"] for r in table]) if rec else None,
         "hazards": table,
         "changes": rows,
