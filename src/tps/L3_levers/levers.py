@@ -12,6 +12,7 @@ from typing import Any
 
 from tps.L0_inputs.rules import aircraft_required, commit_aircraft, day_spares
 from tps.L0_inputs.schemas import DayPlan, load_scenario
+from tps.L3_levers.risk import ESCALATION
 
 
 # [L-1]
@@ -26,6 +27,9 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
     def over_commit(plan: DayPlan, extra: int) -> bool:
         return aircraft_required(plan, rules) + extra > commit
 
+    def at_spare_cap(plan: DayPlan) -> bool:   # [R-3] the unit can't generate another spare that day
+        return rules.spares_available is not None and day_spares(plan, rules) >= rules.spares_available
+
     target = max((aircraft_required(scenario.schedule[d], rules) for d in days), default=0)
     fixed_target = scenario.minimum_monday_aircraft is not None
 
@@ -36,10 +40,11 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
 
     if weakest:
         plan = scenario.schedule[weakest]
-        if plan.first_go and not over_commit(plan, 1):   # a day above commit fails every week [L-1]
+        if plan.first_go and not over_commit(plan, 1) and not at_spare_cap(plan):   # a day above commit fails every week [L-1]
             variants.append({
                 "label": f"One more spare on {weakest}",
                 "group": "maintenance",
+                "escalation": "maintenance",
                 "patch": {"schedule": {weakest: {"spares": day_spares(plan, rules) + 1}}},
                 "kind": "lever",
                 "cost": f"1 more committed aircraft on {weakest} (lines + spares)" + raises_target([plan]),
@@ -52,6 +57,7 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
             variants.append({
                 "label": f"One fewer sortie on {weakest}'s last go",
                 "group": "scheduling",
+                "escalation": "schedule",
                 "patch": {"schedule": {weakest: {names[i]: fewer[i] for i in range(4) if fewer[i] != plan.goes[i]}}},
                 "kind": "lever",
                 "cost": "1 fewer sortie planned" + (
@@ -59,23 +65,27 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                     if sum(p.daily_sorties for p in scenario.schedule.values()) - 1 < scenario.required_sorties else ""),
             })
     flying_plans = {d: scenario.schedule[d] for d in days if scenario.schedule[d].first_go}
-    room = {d: p for d, p in flying_plans.items() if not over_commit(p, 1)}   # only where commit allows [L-1]
+    room = {d: p for d, p in flying_plans.items() if not over_commit(p, 1) and not at_spare_cap(p)}   # only where commit and spares allow [L-1]
     if room:
         every = len(room) == len(flying_plans)
         skipped = [d for d in flying_plans if d not in room]
         variants.append({
-            "label": "One more spare every day" if every else "One more spare where commit allows",
+            "label": "One more spare every day" if every else
+                     "One more spare where commit allows" if rules.spares_available is None else "One more spare where commit and spares allow",
             "group": "maintenance",
+            "escalation": "maintenance",
             "patch": {"schedule": {d: {"spares": day_spares(p, rules) + 1} for d, p in room.items()}},
             "kind": "lever",
             "cost": ("1 more committed aircraft every day (lines + spares)" if every else
-                     f"1 more committed aircraft on {len(room)} of {len(flying_plans)} days; {', '.join(skipped)} already at commit")
+                     f"1 more committed aircraft on {len(room)} of {len(flying_plans)} days; {', '.join(skipped)} already at commit"
+                     + ("" if rules.spares_available is None else f" or at {rules.spares_available} spares"))
             + raises_target(list(room.values())),
         })
     if not scenario.options.allow_2407_adds:
         variants.append({
             "label": "Allow 2407 adds",
             "group": "maintenance",
+            "escalation": "adds",
             "patch": {"options": {"allow_2407_adds": True}},
             "kind": "lever",
             "cost": "Unplanned aircraft each need approval and count against commit afterward",
@@ -91,6 +101,7 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
             variants.append({
                 "label": f"Weekend recovery, {hours} h",
                 "group": "maintenance",
+                "escalation": "maintenance",
                 "patch": {"options": {"weekend_coverage_hours": new}},
                 "kind": "lever",
                 "cost": f"{shifts.capitalize()} Saturday and Sunday: {added} more repair hours a weekend",
@@ -212,6 +223,7 @@ def _moves(scenario, metrics, weakest: str, commit: int, how_many: int = 2) -> l
                 moves.append({
                     "label": f"Move one sortie from {weakest} go {from_go + 1} to {day} go {go + 1}",
                     "group": "scheduling",
+                    "escalation": "schedule",
                     "patch": {"schedule": {
                         weakest: {GO_NAMES[i]: src[i] for i in range(4) if src[i] != source.goes[i]},
                         day: {GO_NAMES[i]: dst[i] for i in range(4) if dst[i] != dst_plan.goes[i]},
@@ -252,6 +264,8 @@ def combined_lever(levers: list[dict[str, Any]], gains: dict[str, float], min_ga
     return {
         "label": f"{first['label']} + {second['label']}",
         "group": "combined",
+        # [D-4] a pair is as far up the escalation order as its higher part
+        "escalation": max((first.get("escalation", "maintenance"), second.get("escalation", "maintenance")), key=ESCALATION.index),
         "patch": patch,
         "kind": "combined",
         "parts": [first["label"], second["label"]],

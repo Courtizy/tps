@@ -28,6 +28,7 @@ class RuleSet:
     max_day_to_day_delta: int | None = None
     first_day_fix_hours: float = 8.0   # on the first flying day, longer fixes wait for the next day
     standard_patterns: tuple[tuple[int, ...], ...] | None = None  # MAJCOM standard turn patterns, if published
+    spares_available: int | None = None   # [R-3] most spares the unit can generate on a flying day; None = no limit
 
     @property
     def all_days(self) -> tuple[str, ...]:
@@ -50,12 +51,18 @@ def commit_aircraft(pai: int, rules: RuleSet) -> int:
 
 # [R-3]
 def calculated_spares(first_go: int, rules: RuleSet) -> int:
-    """Scheduled spares: first go x spare rate, rounded up."""
-    return ceil_count(first_go * rules.spare_rate)
+    """Scheduled spares: first go x spare rate, rounded up, and never more than the unit can generate."""
+    return cap_spares(ceil_count(first_go * rules.spare_rate), rules)
+
+
+# [R-3]
+def cap_spares(spares: int, rules: RuleSet) -> int:
+    """A small fleet may not be able to generate every spare a rate asks for: cap at spares_available."""
+    return spares if rules.spares_available is None else min(spares, rules.spares_available)
 
 
 def day_spares(plan, rules: RuleSet) -> int:
-    return calculated_spares(plan.first_go, rules) if plan.spares is None else plan.spares
+    return calculated_spares(plan.first_go, rules) if plan.spares is None else cap_spares(plan.spares, rules)
 
 
 # [R-4]

@@ -34,8 +34,9 @@
     const L = fix.label;
     let m;
     if (fix.kind === "combined" && fix.parts) {
-      const [a, b] = fix.parts.map((label) => changeName({ label }, cfg).name);
-      return { name: `${a} and ${b}`, sub: "The two best changes together" };
+      // spares first, 2407 adds to cover the rest [D-4]
+      const [a, b] = [...fix.parts].sort((x, y) => /2407/.test(x) - /2407/.test(y)).map((label) => changeName({ label }, cfg).name);
+      return { name: /2407/.test(b) ? `${a}, then 2407 adds` : `${a} and ${b}`, sub: /2407/.test(b) ? "Spares first, 2407 adds for the rest" : "The two best changes together" };
     }
     if ((m = L.match(/^One more spare on (\w+)$/))) return { name: `+1 spare on ${DAY[m[1]] || m[1]}`, sub: "" };
     if (L === "One more spare every day") return { name: "+1 spare each day", sub: "One more spare on every flying day" };
@@ -437,7 +438,7 @@
       h("div", { class: "rx-risk-shift" },
         badge(r.initial_overall, true),
         rec ? [h("span", { "aria-hidden": "true", text: "→" }), badge(r.residual_overall, true)] : null,
-        h("span", { class: "rx-muted", text: rec ? `with ${recName}, the change with the largest gain. Risk is shown to inform; changes are still ranked by gain.` : "No tested change helps by a point or more, so there is no residual column." })),
+        h("span", { class: "rx-muted", text: rec ? `with ${recName}, the recommended change. ${r.recommended_reason || ""} Risk is shown to inform; changes are listed by gain.` : "No tested change helps by a point or more, so there is no residual column." })),
       h("div", { class: "rx-risk-grid" },
         h("div", {}, matrix(r),
           h("p", { class: "rx-small rx-muted", text: "○ today · ● with the change. Columns: probability, the share of simulated weeks (DAFPAM 90-803 bands): A Frequent, above 10%; B Likely, above 1%; C Occasional, above 0.1%; D Seldom, above 0.0001%; E Unlikely. Severity is a suggestion; the unit sets it." })),
@@ -452,6 +453,13 @@
       h("p", { class: "rx-small rx-muted", text: `"In a year": the chance it happens at least once in ${r.weeks_a_year} weeks. Matrix: the standard joint risk assessment matrix in DAFI 90-802; check it against your MAJCOM or wing supplement.` }));
   }
 
+  // How often a change leans on 2407 adds, from its own run.
+  function addsLine(fix) {
+    const rep = fix && fix.record && fix.record.metrics && fix.record.metrics.reported;
+    if (!rep || !rep.share_weeks_with_2407_adds) return "";
+    return `It needs a 2407 add in ${pct(rep.share_weeks_with_2407_adds)} of weeks (about ${rep.mean_2407_adds_per_week.toFixed(1)} a week). `;
+  }
+
   /* ------------------------------------------------------------ the decision brief (one Letter page) */
   function briefSheet(p) {
     const r = p.insights.risk, cfg = p.record.config, m = p.record.metrics;
@@ -459,11 +467,18 @@
     const { fixes } = fixRows(p);
     const helping = r ? r.changes.filter((c) => c.helps).sort((a, b) => b.gain - a.gain) : [];
     const rec = r && r.recommended ? fixes.find((f) => f.label === r.recommended) : null;
-    const other = rec ? fixes.find((f) => f.label !== rec.label && f.kind !== "combined" && helping.some((c) => c.label === f.label)) : null;
+    // Option B: the best helping change from an earlier step of the escalation order (schedule, spares, adds) [D-4],
+    // so the brief shows what was tried before the recommendation; otherwise the next best change.
+    const steps = r && r.escalation ? r.escalation : ["schedule", "maintenance", "adds"];
+    const stepOf = (label) => { const c = r && r.changes.find((x) => x.label === label); return c ? steps.indexOf(c.escalation) : 1; };
+    const helpingFix = (f) => f.label !== (rec && rec.label) && helping.some((c) => c.label === f.label);
+    const earlier = rec ? helping.filter((c) => stepOf(c.label) < stepOf(rec.label)).map((c) => fixes.find((f) => f.label === c.label)).filter(Boolean)[0] : null;
+    const other = rec ? earlier || fixes.find((f) => helpingFix(f) && f.kind !== "combined") : null;
     const combo = fixes.find((f) => f.kind === "combined");
     const opt = (key, fix, name) => {
       const met = fix ? fix.record.metrics : m;
-      return { key, name, p: met.probability_success, lo: met.ci95_low, hi: met.ci95_high, gain: fix ? fix._gain : 0,
+      // the gain beside a percentage is that percentage less today's, so the brief's arithmetic adds up
+      return { key, name, p: met.probability_success, lo: met.ci95_low, hi: met.ci95_high, gain: fix ? 100 * (met.probability_success - b0) : 0,
         cost: fix ? fix.cost : "No new cost.", level: fix ? levelOf(p, fix.label) : r ? r.initial_overall : null, rec: fix && rec && fix.label === rec.label };
     };
     const opts = [opt("A", null, "As written")];
@@ -473,7 +488,7 @@
     const title = p.live ? "Approve the weekly flying schedule" : `Approve the ${p.unit_name}'s weekly flying schedule`;
     const bluf = recOpt
       ? [h("b", { text: `Recommend Option ${recOpt.key}: ${recOpt.name.replace(/^\+/, "one more ")}.` }),
-        ` The week holds ${pct(recOpt.p, 1)} of the time instead of ${pct(b0, 1)}${recOpt.p >= BAR ? ", clearing the 85% bar" : b0 < BAR ? ", still under the 85% bar" : ""}. ${recOpt.cost.replace(/\.?$/, ".")} Risk goes from `, badge(r.initial_overall, true), " to ", badge(r.residual_overall, true), "."]
+        ` The week holds ${pct(recOpt.p, 1)} of the time instead of ${pct(b0, 1)}${recOpt.p >= BAR ? ", clearing the 85% bar" : b0 < BAR ? ", still under the 85% bar" : ""}. ${r.recommended_reason ? `${r.recommended_reason} ` : ""}${addsLine(rec)}${recOpt.cost.replace(/\.?$/, ".")} Risk goes from `, badge(r.initial_overall, true), " to ", badge(r.residual_overall, true), "."]
       : [h("b", { text: "Approve the schedule as written." }), ` It holds ${pct(b0)} of weeks; no tested change gains a point.`];
     // chart
     const lo = Math.max(0, Math.floor(Math.min(...opts.map((o) => o.lo || o.p)) * 10) / 10 - 0.1), W = 400, L = 26, R = 360;
@@ -668,7 +683,7 @@
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
       h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
-    target.replaceChildren(h("div", { class: "rx-main rx-live" }, withDeeper(p, { onCompute: opts.onDeeper }, { testCard: fixes ? null : testCard })));
+    target.replaceChildren(h("div", { class: "rx-main rx-live" }, withDeeper(p, { onCompute: opts.onDeeper, onSearch: opts.onSearch }, { testCard: fixes ? null : testCard })));
   }
 
   window.TPSResults = { render, renderLive, fromRecord, riskOf, changeName, riskText, printBrief, briefSheet };
