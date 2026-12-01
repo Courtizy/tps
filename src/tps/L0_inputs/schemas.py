@@ -222,7 +222,7 @@ def validate_config(config: Any) -> list[str]:
                 errors.append(f"rules.{key} must be a list of day names")
         if isinstance(rules.get("flying_days"), list):
             flying = tuple(rules["flying_days"])
-        for key in ("max_daily_sorties", "max_second_go", "max_third_go", "max_fourth_go", "max_day_to_day_delta"):
+        for key in ("max_daily_sorties", "max_second_go", "max_third_go", "max_fourth_go", "max_day_to_day_delta", "spares_available"):
             if rules.get(key) is not None and not _count(rules[key]):
                 errors.append(f"rules.{key} must be a whole number or null")
         if "first_day_fix_hours" in rules and not (_num(rules["first_day_fix_hours"]) and rules["first_day_fix_hours"] >= 0):

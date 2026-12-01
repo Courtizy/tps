@@ -93,6 +93,9 @@ def test_recommendation_follows_the_escalation_order():
     # nothing clears the bar: the largest gain before adds
     out = assess(base, [spare, {**adds, "metrics": with_adds(metrics(0.84), 0.7)}])
     assert out["recommended"] == spare["label"] and "before 2407 adds" in out["recommended_reason"]
+    # when the unit can't generate spares, the reason says so
+    capped = assess(base, [adds], spares_available=0)
+    assert capped["recommended"] == adds["label"] and "can't generate spares" in capped["recommended_reason"]
     # callers that don't name the step: a label with 2407 counts as adds
     plain = assess(base, [{k: v for k, v in c.items() if k != "escalation"} for c in (spare, adds, both)])
     assert plain["recommended"] == both["label"]

@@ -244,6 +244,7 @@ function configToForm(cfg) {
   $("window-body").replaceChildren(...fixWindows(cfg).map(windowRow));
   $("commit_rate").value = toPct(cfg.rules.commit_rate);
   $("spare_rate").value = toPct(cfg.rules.spare_rate);
+  $("spares_available").value = cfg.rules.spares_available === undefined || cfg.rules.spares_available === null ? "" : String(cfg.rules.spares_available);
   $("first_day_fix_hours").value = cfg.rules.first_day_fix_hours ?? 8;
   const options = cfg.options || {};
   $("event_mode").value = options.event_mode || "Fixed Count Random Placement";
@@ -301,6 +302,8 @@ function formToConfig() {
 
   cfg.rules.commit_rate = fromPct($("commit_rate").value || 0);
   cfg.rules.spare_rate = fromPct($("spare_rate").value || 0);
+  const capText = $("spares_available").value.trim();
+  if (capText === "") delete cfg.rules.spares_available; else cfg.rules.spares_available = Math.max(0, Math.round(Number(capText)));
   cfg.rules.first_day_fix_hours = numberOr("first_day_fix_hours", 8);
 
   cfg.options.event_mode = $("event_mode").value;
@@ -341,7 +344,9 @@ function updateTotals() {
   }
   for (const input of $("grid-body").querySelectorAll('input[data-field="spares"]')) {
     const first = $("grid-body").querySelector(`input[data-day="${input.dataset.day}"][data-field="first_go"]`);
-    input.placeholder = String(autoSpares(Number(first.value || 0), spareRate));
+    const cap = $("spares_available").value.trim();
+    const auto = autoSpares(Number(first.value || 0), spareRate);
+    input.placeholder = String(cap === "" ? auto : Math.min(auto, Math.max(0, Math.round(Number(cap)))));
     input.title = "Blank uses the spare rate";
   }
   const weekly = totals.reduce((a, b) => a + b, 0);
@@ -812,7 +817,8 @@ async function testFixes(record) {
       const result = await main.request("run", { config: JSON.stringify(job.config), iterations: record.iterations, seed: record.seed });
       if (!result.errors) results.push({ ...combo, record: result });
     }
-    insight.risk = await main.request("risk", { base: JSON.stringify(record.metrics), changes: changes(results) });
+    const cap = (record.config.rules || {}).spares_available;
+    insight.risk = await main.request("risk", { base: JSON.stringify(record.metrics), changes: changes(results), spares: cap === undefined ? null : cap });
     insight.fixes = results;
     renderFixes(record);
     renderSummary(record);

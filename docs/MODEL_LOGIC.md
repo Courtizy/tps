@@ -85,12 +85,12 @@ $$C = \lfloor PAI \times commit\_rate \rfloor$$
 
 ### R-3: Scheduled spares
 **Source:** Unit convention (often 20% of the first go).
-**Rule:** Spares are rounded up, because a partial spare still needs a whole aircraft. A planner can override the number on any day.
+**Rule:** Spares are rounded up, because a partial spare still needs a whole aircraft. A planner can override the number on any day. A unit can also set **spares available**, the most spares it can generate on a flying day (whole aircraft, 0 if none): a small fleet often can't add spares whatever the rate says. No day's spares go above it, and no tested change adds a spare past it (L-1), so 2407 adds become the cover (D-4). Left out, there is no limit.
 
-$$spares_d = \lceil first\_go_d \times spare\_rate \rceil \quad \text{(unless overridden)}$$
+$$spares_d = \min\left(\lceil first\_go_d \times spare\_rate \rceil,\ spares\_available\right) \quad \text{(unless overridden; an override is capped too)}$$
 
-**Code:** `L0_inputs/rules.py` → `calculated_spares`, `day_spares`.
-**Test:** `test_commit_spares_and_front_line_math`.
+**Code:** `L0_inputs/rules.py` → `calculated_spares`, `cap_spares`, `day_spares`; `L3_levers/levers.py` → `at_spare_cap`.
+**Test:** `test_commit_spares_and_front_line_math`, `test_spares_never_exceed_what_the_unit_can_generate`, `test_no_spare_change_past_what_the_unit_can_generate`.
 
 ### R-4: Front line and commit
 **Source:** Unit convention: commit is a planning target that should not be ignored; spares count against it because they take maintenance prep.

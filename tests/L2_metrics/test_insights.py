@@ -92,6 +92,17 @@ def test_risk_metrics_count_weeks():
     assert (flex["share_weeks_with_2407_adds"] > 0) == (flex["mean_2407_adds_per_week"] > 0)
 
 
+# [R-3] [L-1]
+def test_no_spare_change_past_what_the_unit_can_generate():
+    from tps.L0_inputs.presets import scenario_config
+    import json
+    base = json.loads((Path(__file__).resolve().parents[2] / "configs" / "public" / "two_go_unit.json").read_text())
+    config = scenario_config(base, "baseline", "spares")
+    config["rules"]["spares_available"] = 0
+    labels = [lv["label"] for lv in build_levers(config, run_plan(config, 300, 3)["metrics"])]
+    assert not any(label.startswith("One more spare") for label in labels) and "Allow 2407 adds" in labels
+
+
 # [L-1]
 def test_spare_changes_never_push_a_day_above_commit():
     from tps.L0_inputs.presets import scenario_config

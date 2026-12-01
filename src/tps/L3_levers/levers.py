@@ -27,6 +27,9 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
     def over_commit(plan: DayPlan, extra: int) -> bool:
         return aircraft_required(plan, rules) + extra > commit
 
+    def at_spare_cap(plan: DayPlan) -> bool:   # [R-3] the unit can't generate another spare that day
+        return rules.spares_available is not None and day_spares(plan, rules) >= rules.spares_available
+
     target = max((aircraft_required(scenario.schedule[d], rules) for d in days), default=0)
     fixed_target = scenario.minimum_monday_aircraft is not None
 
@@ -37,7 +40,7 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
 
     if weakest:
         plan = scenario.schedule[weakest]
-        if plan.first_go and not over_commit(plan, 1):   # a day above commit fails every week [L-1]
+        if plan.first_go and not over_commit(plan, 1) and not at_spare_cap(plan):   # a day above commit fails every week [L-1]
             variants.append({
                 "label": f"One more spare on {weakest}",
                 "group": "maintenance",
@@ -62,18 +65,20 @@ def build_levers(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[s
                     if sum(p.daily_sorties for p in scenario.schedule.values()) - 1 < scenario.required_sorties else ""),
             })
     flying_plans = {d: scenario.schedule[d] for d in days if scenario.schedule[d].first_go}
-    room = {d: p for d, p in flying_plans.items() if not over_commit(p, 1)}   # only where commit allows [L-1]
+    room = {d: p for d, p in flying_plans.items() if not over_commit(p, 1) and not at_spare_cap(p)}   # only where commit and spares allow [L-1]
     if room:
         every = len(room) == len(flying_plans)
         skipped = [d for d in flying_plans if d not in room]
         variants.append({
-            "label": "One more spare every day" if every else "One more spare where commit allows",
+            "label": "One more spare every day" if every else
+                     "One more spare where commit allows" if rules.spares_available is None else "One more spare where commit and spares allow",
             "group": "maintenance",
             "escalation": "maintenance",
             "patch": {"schedule": {d: {"spares": day_spares(p, rules) + 1} for d, p in room.items()}},
             "kind": "lever",
             "cost": ("1 more committed aircraft every day (lines + spares)" if every else
-                     f"1 more committed aircraft on {len(room)} of {len(flying_plans)} days; {', '.join(skipped)} already at commit")
+                     f"1 more committed aircraft on {len(room)} of {len(flying_plans)} days; {', '.join(skipped)} already at commit"
+                     + ("" if rules.spares_available is None else f" or at {rules.spares_available} spares"))
             + raises_target(list(room.values())),
         })
     if not scenario.options.allow_2407_adds:

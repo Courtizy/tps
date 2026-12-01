@@ -115,7 +115,7 @@ def overall(levels: list[str]) -> str:
 
 
 # [D-4]
-def recommend(rows: list[dict[str, Any]], bar: float = BAR) -> tuple[dict[str, Any] | None, str]:
+def recommend(rows: list[dict[str, Any]], bar: float = BAR, spares_available: int | None = None) -> tuple[dict[str, Any] | None, str]:
     """The change to recommend, and why, following the escalation order.
 
     Among the changes that clearly help: the earliest step of the escalation order that has a
@@ -135,15 +135,18 @@ def recommend(rows: list[dict[str, Any]], bar: float = BAR) -> tuple[dict[str, A
     else:
         rec = max(pool, key=lambda r: r["gain"])
     bar_pct = f"{bar * 100:.0f}%"
+    cap = "" if spares_available is None else (
+        " The unit can't generate spares, so adds carry the losses." if spares_available == 0
+        else f" Spares are capped at {spares_available} a day, the most the unit can generate.")
     name = ESCALATION_NAMES[rec["escalation"]]
     if reaching and step == 0:
         why = f"The best schedule change that clears the {bar_pct} bar, so no spares or 2407 adds are needed."
     elif reaching and ESCALATION[step] == "maintenance":
         why = f"It clears the {bar_pct} bar without 2407 adds, which units keep as a last resort."
     elif reaching:
-        why = f"No change without 2407 adds clears the {bar_pct} bar. Of those that do, this one leans on adds least."
+        why = f"No change without 2407 adds clears the {bar_pct} bar. Of those that do, this one leans on adds least.{cap}"
     elif ESCALATION[step] == "adds":
-        why = f"No tested change clears the {bar_pct} bar, and only 2407 adds help."
+        why = f"No tested change clears the {bar_pct} bar, and only 2407 adds help.{cap}"
     else:
         why = f"No tested change clears the {bar_pct} bar. This is the largest gain from {name}, before 2407 adds."
     return rec, why
@@ -151,7 +154,7 @@ def recommend(rows: list[dict[str, Any]], bar: float = BAR) -> tuple[dict[str, A
 
 # [D-4]
 def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[str, str] | None = None,
-           min_gain: float = 1.0, bar: float = BAR) -> dict[str, Any]:
+           min_gain: float = 1.0, bar: float = BAR, spares_available: int | None = None) -> dict[str, Any]:
     """Initial risk (the plan), each change's risk, and residual risk under the recommended change.
 
     base: the plan's metrics. changes: [{"label", "metrics", "cost"?, "group"?, "escalation"?}], where
@@ -173,7 +176,7 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
                      "probability_success": ch["metrics"]["probability_success"],
                      "overall": overall([risk[k]["level"] for k in shown]),
                      "hazards": {k: {f: risk[k][f] for f in ("share", "category", "level", "year")} for k in shown}})
-    rec, why = recommend(rows, bar)
+    rec, why = recommend(rows, bar, spares_available)
     keys = [k for k, h in initial.items() if h["always"] or h["share"] > 0 or (rec and rec["hazards"].get(k, {}).get("share", 0) > 0)]
     table = []
     for k in keys:

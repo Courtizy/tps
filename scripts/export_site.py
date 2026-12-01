@@ -160,7 +160,8 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     # [D-4] initial and residual risk, and the recommendation in escalation order
     risk = assess(record["metrics"], [{"label": f["label"], "metrics": f["record"]["metrics"], "cost": f.get("cost", ""),
                                        "group": (f.get("paired") or {}).get("group"), "escalation": f.get("escalation")}
-                                      for f in fixes if f["kind"] != "baseline"])
+                                      for f in fixes if f["kind"] != "baseline"],
+                  spares_available=config.get("rules", {}).get("spares_available"))
     risk["recommended_name"] = short_change_name(risk["recommended"]) if risk["recommended"] else None
     from tps.L3_levers.deeper import deeper_dive
     deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives

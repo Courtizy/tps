@@ -38,6 +38,19 @@ def test_commit_spares_and_front_line_math():
     assert aircraft_required(DayPlan(6, 3), rules) == 8
 
 
+# [R-3]
+def test_spares_never_exceed_what_the_unit_can_generate():
+    rules = RuleSet(commit_rate=0.8, spare_rate=0.5, spares_available=1)
+    assert calculated_spares(6, rules) == 1           # the rate asks for 3
+    assert day_spares(DayPlan(6, 3, spares=2), rules) == 1
+    assert day_spares(DayPlan(6, 3), RuleSet(commit_rate=0.8, spare_rate=0.5, spares_available=0)) == 0
+    assert calculated_spares(6, RuleSet(commit_rate=0.8, spare_rate=0.5)) == 3   # no limit by default
+    from tps.L0_inputs.schemas import validate_config
+    assert any("spares_available" in e for e in validate_config(example(rules={"spares_available": -1})))
+    assert any("spares_available" in e for e in validate_config(example(rules={"spares_available": 1.5})))
+    assert not validate_config(example(rules={"spares_available": 2}))
+
+
 # [E-2]
 def test_fully_random_breaks_match_the_rate():
     config = example(inventory={"pai": 40}, rates={"mc_rate": 1.0, "fix_windows": [{"hours": 8, "rate": 1.0}]},
