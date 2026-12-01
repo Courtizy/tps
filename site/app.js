@@ -547,10 +547,7 @@ async function runPlan() {
     showMessages({ errors: [`The run stopped: ${error.message}`] });
   } finally {
     setBusy(false);
-    // The leadership view tests fixes as soon as a run finishes.
-    // Fix testing is heavy; it runs on its own only when Analyst tools are open (Full result has a button for it).
-    const tools = document.getElementById("run-advanced");
-    if (lastRecord && tools && tools.open && ["lead", "ana"].includes(currentView())) autoInsights(lastRecord, currentView());
+    // Fix testing is heavy; it runs only from the full result's "Test the changes" button.
   }
 }
 

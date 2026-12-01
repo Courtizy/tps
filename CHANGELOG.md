@@ -2,6 +2,10 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.18.3] - 2026-11-30
+- **One home for the analyst tools.** The old "Analyst tools" section at the bottom of Results is gone; everything it held now lives in the Deeper dive drawers. How sure gains "All the numbers" (components, distributions, causes, failure modes, first failure day and reported values, with a CSV). The Planner keeps "Backtest and run history" below its result, and fix testing runs only from the full result's "Test the changes" button.
+- **The two-lever map shows a gradient on every plan.** Cells were shaded on a fixed 10% to 95% scale, so a plan that stays far below 85%, like the 2-Go Unit with no spares (9% to 29%), looked blank. Shading now runs from the map's own low to its high, and when no cell meets 85% the note says so and names the best cell.
+
 ## [0.18.2] - 2026-11-30
 - **Overview, README and tours catch up with the redesign.** The Overview adds "Risk and the brief" and "Deeper dives" with new screenshots; all screenshots are retaken from this build. The README describes the five Results sections, the risk assessment, the decision brief and the deeper dives, and shows the 2-Go Unit. The Results tour gains a Risk stop and points to the Deeper dives.
 

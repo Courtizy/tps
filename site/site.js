@@ -214,24 +214,13 @@
 
   function renderResults() {
     const p = state.preset;
-    $page("results").replaceChildren(
-      h("div", { id: "rx-mount" }),
-      h("details", { id: "rx-advanced", class: "card rx-advanced no-print",
-        ontoggle: (e) => { if (e.target.open) showPreset(); } },
-        h("summary", {}, h("strong", { text: "Analyst tools" }),
-          h("span", { class: "note", text: " · all the numbers, watch a week, pattern search, SUTE, seasons and run records" })),
-        h("p", { class: "note" }, h("a", { href: `data/preset_${p.id}.json`, download: `tps_${p.id}.json`, text: "Download results (JSON)" })),
-        h("div", { id: "res-mount" })));
+    $page("results").replaceChildren(h("div", { id: "rx-mount" }));
     window.TPSResults.render(document.getElementById("rx-mount"), p, state.index, state.pick,
       async (changes) => { Object.assign(state.pick, changes); await loadPreset(); renderResults(); });
   }
 
-  function showPreset() {
-    const adv = document.getElementById("rx-advanced");
-    if (!adv || !adv.open) return;   // the older full view only builds when Advanced is opened
-    mountResult(document.getElementById("res-mount"));
-    if (window.showPrecomputed) window.showPrecomputed(state.preset.record, state.preset.insights);
-  }
+  // The older full view is gone from Results: every analyst tool now lives in the section drawers.
+  function showPreset() {}
 
   /* ---------------------------------------------------------------- Method */
   function renderMethod() {

@@ -162,18 +162,24 @@
     const g0 = p.insights.deeper.grid, { z } = g0;
     const bi = g0.break.findIndex((b) => Math.abs(b - g0.now.break) < 1e-6), fi = g0.fix.indexOf(1);
     const today = bi >= 0 && fi >= 0 ? z[bi][fi] : null;
-    const fig = figure(g0.break.length * 40 + 46, (svg, W, H) => {
-      const c = C(), m = { l: 52, r: 4, t: 30, b: 6 }, cw = (W - m.l - m.r) / g0.fix.length, ch = (H - m.t - m.b) / g0.break.length;
+    // Shade against this map's own range, so a plan that stays far below 85% still shows which corner helps.
+    const flat = z.flat(), lo = Math.min(...flat), hi = Math.max(...flat), span = Math.max(hi - lo, 0.05);
+    const shade = (v) => 0.1 + 0.85 * (v - lo) / span;
+    let best = { v: -1 };
+    z.forEach((r, i) => r.forEach((v, j) => { if (v > best.v) best = { v, b: g0.break[i], f: g0.fix[j] }; }));
+    const anyOk = flat.some((v) => v >= BAR);
+    const fig = figure(g0.break.length * 40 + 60, (svg, W, H) => {
+      const c = C(), m = { l: 52, r: 4, t: 44, b: 6 }, cw = (W - m.l - m.r) / g0.fix.length, ch = (H - m.t - m.b) / g0.break.length;
       let g = tx(4, 14, "break ↓  fix speed →") ;
       g0.fix.forEach((f, j) => { g += tx(m.l + j * cw + cw / 2, m.t - 6, `${Math.round(f * 100)}%`, "middle"); });
       g0.break.forEach((b, i) => { g += tx(m.l - 6, m.t + i * ch + ch / 2 + 4, pct(b, 0), "end");
         z[i].forEach((v, j) => { const now = i === bi && j === fi, ok = v >= BAR;
-          g += `<rect x="${m.l + j * cw + 1}" y="${m.t + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${c.s1}" fill-opacity="${Math.max(0.08, Math.min(1, (v - 0.1) / 0.85))}" stroke="${now ? c.bar : ok ? c.ink : "none"}" stroke-width="${now ? 3 : 1.5}" tabindex="0" data-tip="${esc(`<b>Break ${pct(b, 1)}, fix speed ${Math.round(g0.fix[j] * 100)}%</b><br>${pct(v)} of weeks hold${ok ? " (meets 85%)" : ""}${today !== null ? `<br>${pts(v - today)} vs today` : ""}`)}"/>`;
-          g += `<text x="${m.l + j * cw + cw / 2}" y="${m.t + i * ch + ch / 2 + 4}" text-anchor="middle" class="dd-cell${v > 0.55 ? " is-dark" : ""}" pointer-events="none">${Math.round(v * 100)}</text>`; }); });
+          g += `<rect x="${m.l + j * cw + 1}" y="${m.t + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${c.s1}" fill-opacity="${shade(v).toFixed(3)}" stroke="${now ? c.bar : ok ? c.ink : "none"}" stroke-width="${now ? 3 : 1.5}" tabindex="0" data-tip="${esc(`<b>Break ${pct(b, 1)}, fix speed ${Math.round(g0.fix[j] * 100)}%</b><br>${pct(v)} of weeks hold${ok ? " (meets 85%)" : ""}${today !== null ? `<br>${pts(v - today)} vs today` : ""}`)}"/>`;
+          g += `<text x="${m.l + j * cw + cw / 2}" y="${m.t + i * ch + ch / 2 + 4}" text-anchor="middle" class="dd-cell${shade(v) > 0.6 ? " is-dark" : ""}" pointer-events="none">${Math.round(v * 100)}</text>`; }); });
       svg.innerHTML = g;
     });
     return { name: "Two-lever map", q: "What if break rate and fix speed both change?",
-      note: `<b>Outlined cells meet 85%.</b> Today (break ${pct(g0.now.break, 1)}, fix speed 100%) is ringed${today !== null ? ` at ${pct(today)}` : ""}. Each cell runs ${g0.iterations.toLocaleString("en-US")} weeks on the plan's seed.`,
+      note: `${anyOk ? "<b>Outlined cells meet 85%.</b>" : `<b>No cell reaches 85%.</b> The best is ${pct(best.v)} (break ${pct(best.b, 1)}, fix speed ${Math.round(best.f * 100)}%), so these two levers alone won't get this plan there.`} Stronger color holds more often; shading runs from this map's low (${pct(lo)}) to its high (${pct(hi)}). Today (break ${pct(g0.now.break, 1)}, fix speed 100%) is ringed${today !== null ? ` at ${pct(today)}` : ""}. Each cell runs ${g0.iterations.toLocaleString("en-US")} weeks on the plan's seed.`,
       body: [fig],
       dl: downloads("tps_two_lever_map", () => [["break_rate \\ fix_speed", ...g0.fix], ...g0.break.map((b, i) => [b, ...z[i]])], () => fig.svg) };
   }
@@ -468,7 +474,7 @@
       }
       vis.forEach((r) => {
         const isSel = r === sel, jit = ((r.i * 7) % 9 - 4) * (W < 520 ? 0.6 : 1);
-        const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family} · ${r.weekly_sorties} sorties a week<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today)`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
+        const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family} · ${r.weekly_sorties} sorties a week${r.sute ? ` · SUTE ${r.sute.toFixed(2)}` : ""}<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today)`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
         g += `<circle cx="${X(r.weekly_sorties) + jit}" cy="${Y(r.p)}" r="${r.is_current ? 7 : isSel ? 6 : 4.5}" fill="${r.is_current ? "none" : c.s1}" stroke="${r.is_current ? c.bar : isSel ? c.ink : "none"}" stroke-width="2.5" fill-opacity="${isSel ? 1 : 0.65}" data-i="${r.i}" tabindex="0" role="button" data-tip="${esc(tip)}"/>`;
       });
       svg.innerHTML = g;
@@ -508,6 +514,37 @@
       dl: downloads("tps_patterns", () => [["label", "family", "weekly_sorties", "success", "is_current", "totals"], ...P.map((r) => [r.label, r.family, r.weekly_sorties, r.p, r.is_current ? 1 : 0, r.totals.join("-")])], () => fig.svg) };
   }
 
+  // All the numbers: every measure the run recorded, in plain words, as tables and one CSV.
+  function numbers(p) {
+    const m = p.record.metrics, rows = [];
+    const add = (group, label, value, fmt) => rows.push([group, label, value, fmt ? fmt(value) : String(value)]);
+    const n = (v, d = 2) => (Number.isInteger(v) ? v.toLocaleString("en-US") : Number(v).toFixed(d));
+    const REQ = { full_schedule: "Every planned sortie flies", meets_required_sorties: `At least ${m.plan.required_sorties} sorties in the week`, every_day_flown: "Every day flies its schedule",
+      aircraft_ready_every_day: "Enough aircraft for each day's lines and spares", plan_within_commit: "Each day within commit", next_monday_recovery: "Enough aircraft ready next Monday", backlog_within_limit: "Repair backlog within its limit" };
+    add("The answer", "Weeks that meet every requirement", m.probability_success, pct);
+    add("The answer", "95% range, low", m.ci95_low, pct); add("The answer", "95% range, high", m.ci95_high, pct);
+    add("The answer", "Weeks simulated", m.iterations, n);
+    for (const [k, v] of Object.entries(m.components || {})) add("Each requirement, share of weeks met", REQ[k] || k, v, pct);
+    const DIST = { sorties_flown: "Sorties flown a week", next_monday_ready: "Aircraft ready next Monday", repair_backlog: "Repair backlog at week's end" };
+    for (const [k, d] of Object.entries(m.distributions || {})) for (const s of ["mean", "p10", "p50", "p90", "min", "max"]) if (d[s] !== undefined)
+      add("Across the weeks", `${DIST[k] || k}, ${s === "p50" ? "median" : s === "p10" ? "10th percentile" : s === "p90" ? "90th percentile" : s}`, d[s], (v) => n(v, s === "mean" ? 2 : 0));
+    const CAUSE = { lost_abort_uncovered: "Ground abort with no spare left", lost_turn_short: "Not fixed in time for a later go", lost_first_go_short: "Not ready for the first go" };
+    const all = (m.causes || {}).all_weeks;
+    if (all) { add("Lost sorties", "Lost sorties in all weeks", all.lost_sorties, n);
+      for (const [k, v] of Object.entries(all.counts || {})) add("Lost sorties", `${CAUSE[k] || k}`, v, (x) => `${n(x)} (${pct(all.shares[k])})`); }
+    for (const [k, v] of Object.entries((m.failures || {}).failure_mode_counts || {})) add("How failed weeks fail (a week can fail several ways)", k, v, n);
+    for (const [k, v] of Object.entries((m.failures || {}).first_failure_day_counts || {})) add("Day each failed week first fails", DAY[k] || k, v, n);
+    const REP = { mean_2407_adds_per_week: ["2407 adds a week", 2], share_weeks_with_2407_adds: ["Weeks with a 2407 add", "%"], mean_spare_sorties_per_week: ["Spares flown a week", 2],
+      share_weeks_with_spare_flown: ["Weeks with a spare flown", "%"], mean_days_over_commit_in_practice: ["Days over commit a week, in practice", 2], first_go_need: ["Aircraft the first go needs", 0],
+      share_next_monday_below_first_go: ["Weeks next Monday is below the first go", "%"], mean_repeat_recur_breaks_per_week: ["Repeat or recurring breaks a week", 2], mean_new_beyond_24hr_per_week: ["Fixes still open after 24 h, a week", 2] };
+    for (const [k, v] of Object.entries(m.reported || {})) { const [label, d] = REP[k] || [k, 2]; add("Spares, adds and repairs", label, v, d === "%" ? pct : (x) => n(x, d)); }
+    const groups = [...new Set(rows.map((r) => r[0]))];
+    const box = h("div", { class: "dd-nums" }, groups.map((g) => h("div", { class: "dd-nums__g" }, h("strong", { class: "rx-small", text: g }),
+      h("table", { class: "data-table" }, h("tbody", {}, rows.filter((r) => r[0] === g).map((r) => h("tr", {}, h("td", { text: r[1] }), h("td", { class: "num", text: r[3] }))))))));
+    return { wide: true, name: "All the numbers", q: "Every measure this run recorded.", note: `Seed ${p.record.seed}, ${m.iterations.toLocaleString("en-US")} weeks, model ${p.record.model_version}. The same numbers are in the JSON download.`,
+      body: [box], dl: downloads("tps_all_the_numbers", () => [["group", "measure", "value"], ...rows.map((r) => [r[0], r[1], r[2]])], null) };
+  }
+
   function exportsTool(p) {
     const box = h("div", {},
       h("p", { class: "rx-small" }, "Every chart in these drawers has CSV and PNG buttons. CSV opens in Excel on any computer. ",
@@ -523,7 +560,7 @@
     why: (p) => [anatomy(p), watch(p)],
     change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p), patterns(p)],
     risk: (p) => [risk(p)],
-    sure: (p, sib) => [compare(p, sib), exportsTool(p)],
+    sure: (p, sib) => [compare(p, sib), numbers(p), exportsTool(p)],
   };
 
   function drawer(section, p, opts = {}) {

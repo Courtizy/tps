@@ -33,8 +33,8 @@
     { page: "results", target: ".rx-ex", title: "Try another example",
       action: async (ctx) => { ctx.base = kpi().weeks_meeting_every_requirement; await site().pick({ recovery: "flex" }); },
       text: (ctx) => `Losses covered by 2407 adds instead: ${pct(kpi().weeks_meeting_every_requirement)} of weeks (${pts(ctx.base, kpi().weeks_meeting_every_requirement)}). Every number on the page updates.` },
-    { page: "results", action: async () => { await site().pick(site().defaultPick()); }, target: "#rx-advanced", title: "Analyst tools",
-      text: "All the numbers, watch a week launch by launch, pattern search, SUTE and seasons are still here, one click down." },
+    { page: "results", action: async () => { await site().pick(site().defaultPick()); }, target: ".rx-sec:has(#rx-fix) details.dd", title: "Deeper dives",
+      text: "Every analyst tool sits in the Deeper dive under its section: the sensitivity lab, sweeps, the pattern explorer, watch a week, all the numbers and the downloads." },
     { page: "run", target: ".run-intro [data-tour=planner]", title: "Try it yourself",
       text: "The planner tour builds a run on the same example, then edits it. Use public or synthetic values only.", next: "planner" },
   ];
