@@ -37,7 +37,7 @@
     });
     $("step-prev").hidden = step === 1;
     $("step-next").hidden = step === STEPS;
-    $("step-next").textContent = `${["Unit", "Week", "Rates and fixes", "Covering losses"][step]} →`;
+    $("step-next").textContent = step < STEPS ? `${["Unit", "Week", "Rates and fixes", "Covering losses"][step]} →` : "";
     $("step-prev").textContent = `← ${["", "Unit", "Week", "Rates and fixes"][step - 1]}`;
     if (focus) {
       const title = document.querySelector(`.plan .step[data-step="${step}"] .step-title`);
@@ -56,7 +56,8 @@
     set("sum-s2", `${planned} planned · ${v("required") || "—"} required`);
     set("sum-s3", `Break ${v("break_rate")}% · abort ${v("ground_abort_rate")}%`);
     const spare = Number(v("spare_rate") || 0);
-    set("sum-s4", [spare ? `${spare}% spares` : "No spares", $("allow_2407_adds").checked ? "2407 adds" : null].filter(Boolean).join(" · "));
+    const cap = $("spares_available").value.trim();
+    set("sum-s4", [spare ? `${spare}% spares` : "No spares", cap !== "" ? `at most ${cap} a day` : null, $("allow_2407_adds").checked ? "2407 adds" : null].filter(Boolean).join(" · "));
     const note = $("spare-note");
     if (note) {
       note.textContent = spare > 20
@@ -131,7 +132,8 @@
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);
       fullView();
-    }, { onDeeper: async () => { if (typeof runDeeper === "function") await runDeeper(liveRecord); fullView(); } });
+    }, { onDeeper: async () => { if (typeof runDeeper === "function") await runDeeper(liveRecord); fullView(); },
+      onSearch: async () => { if (typeof searchPatterns === "function") await searchPatterns(liveRecord); fullView(); } });
     if (stale()) box.prepend(h("div", { class: "card run-side__stale", role: "status" },
       h("strong", { text: "⚠ Out of date" }), h("span", { text: "The plan changed after this run." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: () => runPlan(), text: "Run again" })));

@@ -230,7 +230,11 @@
         <label class="field">Commit rate
             <span class="pct"><input id="commit_rate" type="number" min="0" max="100" step="0.1" inputmode="decimal"><span>%</span></span>
           </label>
+        <label class="field">Most spares a day
+            <input id="spares_available" type="number" min="0" step="1" inputmode="numeric" placeholder="No limit" aria-describedby="spares-available-note">
+          </label>
         </div>
+        <p id="spares-available-note" class="note">The most spares the unit can generate on a flying day, whole aircraft, 0 if none. A small fleet often can't add spares; changes then won't go past this, and 2407 adds become the cover. Leave blank for no limit.</p>
         <p id="spare-note" class="note" aria-live="polite"></p>
         <label class="check"><input id="allow_2407_adds" type="checkbox"> Allow 2407 adds (unplanned aircraft cover losses)</label>
         <div class="run-bar">

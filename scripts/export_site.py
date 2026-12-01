@@ -87,6 +87,23 @@ def paired_fixes(config: dict, levers: list[dict], runs: int, known: dict | None
     return {"seeds": list(SEEDS), "runs": runs, "margin": MARGIN, "baseline": [100 * base[s] for s in SEEDS], "fixes": out}
 
 
+def short_change_name(label: str) -> str:
+    """A change's name short enough for the hub and profile cards; a pair reads in escalation order."""
+    rules = ((r"^Allow 2407 adds$", "2407 adds"), (r"^One more spare every day$", "1 spare a day"),
+             (r"^One more spare on (\w+)$", r"1 spare on \1"), (r"^One more spare where commit allows$", "spares where commit allows"),
+             (r"^One fewer sortie on (\w+)'s last go$", r"1 fewer sortie on \1"),
+             (r"^Move one sortie from (\w+) go \d to (\w+) go \d$", r"move a sortie \1 to \2"))
+    parts = []
+    for part in label.split(" + "):
+        for pattern, repl in rules:
+            if re.match(pattern, part):
+                part = re.sub(pattern, repl, part)
+                break
+        parts.append(part)
+    parts.sort(key=lambda x: "2407" in x)   # adds last
+    return ", then ".join(parts)
+
+
 def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool, paired_runs: int = 0) -> dict:
     """Everything the shared results views show, precomputed by the engine so the public page only displays it."""
     from tps.L0_inputs.seasonality import has_seasonality, season_view
@@ -140,10 +157,12 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
             paired["fixes"].update(extra["fixes"])
             entry["paired"] = extra["fixes"].get(combo["label"])
         fixes.append(entry)
-    # [D-4] initial and residual risk; changes are still ranked by gain
+    # [D-4] initial and residual risk, and the recommendation in escalation order
     risk = assess(record["metrics"], [{"label": f["label"], "metrics": f["record"]["metrics"], "cost": f.get("cost", ""),
-                                       "group": (f.get("paired") or {}).get("group")}
-                                      for f in fixes if f["kind"] != "baseline"])
+                                       "group": (f.get("paired") or {}).get("group"), "escalation": f.get("escalation")}
+                                      for f in fixes if f["kind"] != "baseline"],
+                  spares_available=config.get("rules", {}).get("spares_available"))
+    risk["recommended_name"] = short_change_name(risk["recommended"]) if risk["recommended"] else None
     from tps.L3_levers.deeper import deeper_dive
     deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives
     out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
@@ -153,14 +172,25 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         from tps.L3_levers.sweep import plan_sweep
         gen = generate(config, budget=90, seed=seed)
         jobs = plan_sweep(config, gen["candidates"], seed)["jobs"]
+        screen = min(500, runs)
         results = []
         for cand, job in zip(gen["candidates"], jobs):
-            met = run_plan(job["config"], 500, seed, example_weeks=0)["metrics"]
+            met = run_plan(job["config"], screen, seed, example_weeks=0)["metrics"]
             # the schedule alone, so the pattern explorer can load it into the Planner against the real requirement
             results.append({**{k: v for k, v in cand.items() if k != "patch"}, "schedule_patch": cand["patch"]["schedule"],
-                            "index": job["index"], "metrics": met})
+                            "index": job["index"], "metrics": met, "confirmed": False})
+        # Today's plan is the full run itself, and the leaders are rerun at full length on the same seed,
+        # so the shapes the explorer names are compared with today on the same weeks [P-5].
+        for r in results:
+            if r.get("is_current"):
+                r.update(metrics=record["metrics"], confirmed=True)
         analysis = analyze(config, results, 0.85)
-        out["search"] = {"analysis": analysis, "screenWeeks": 500,
+        for i in analysis["confirm"]:
+            results[i].update(metrics=run_plan(jobs[i]["config"], runs, seed, example_weeks=0)["metrics"], confirmed=True)
+        analysis = analyze(config, results, 0.85)
+        out["search"] = {"analysis": analysis, "screenWeeks": screen, "confirmWeeks": runs,
+                         "spares": config.get("rules", {}).get("spare_rate", 0) or 0,
+                         "adds": bool(config.get("options", {}).get("allow_2407_adds")),
                          "results": [{**{k: v for k, v in r.items() if k != "metrics"}, "record": {"metrics": {
                              "probability_success": r["metrics"]["probability_success"]}}} for r in results]}
     return out
@@ -223,7 +253,7 @@ def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: 
         "summary": m["summary_text"],
         "days": days,
         "record": full,
-        "insights": insights_for(config, full, runs, seed, with_search=(scenario == "baseline" and recovery == "spares"),
+        "insights": insights_for(config, full, runs, seed, with_search=True,
                                  paired_runs=paired_runs),
         **stamp,
     }
@@ -321,7 +351,7 @@ def stamp_files(out: Path, commit: str) -> None:
     tag = "".join(ch for ch in commit if ch.isalnum())[:12] or "dev"
     index = out / "index.html"
     html = index.read_text(encoding="utf-8")
-    for ref in ('href="brand/css/brand.css"', 'href="styles.css"', 'src="app.js"', 'src="results.js"', 'src="planner.js"', 'src="site.js"', 'src="tour.js"'):
+    for ref in ('href="brand/css/brand.css"', 'href="styles.css"', 'src="app.js"', 'src="deeper.js"', 'src="results.js"', 'src="planner.js"', 'src="site.js"', 'src="tour.js"'):
         html = html.replace(ref, ref[:-1] + f'?v={tag}"')
     index.write_text(html, encoding="utf-8")
     app = out / "app.js"
