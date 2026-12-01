@@ -2,6 +2,10 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.20.0] - 2026-12-01
+- **Risk severity follows the week's mission.** Missing the weekly sortie requirement was suggested as Critical on every plan, so any routine week that missed often rated Extremely high, the level that needs the highest acceptance authority. Severity now follows what a lost sortie costs that week, using the joint severity definitions: a **routine training week** (the default) rates a missed requirement Moderate and a single lost sortie Negligible, an **exercise, inspection or upgrade deadline** rates them Critical and Moderate, and a **tasked mission** rates them Catastrophic and Critical. Pick it in Planner step 4 ("What a lost sortie costs this week") or with `risk.mission` in a config; `risk.severity` sets any hazard's own severity. Results and the decision brief say which mission the severities assume and why. The recommendation order (schedule, then spares, then 2407 adds) is unchanged, because severity never changes which change is recommended.
+- **"In a year" only for rare hazards.** The risk table shows the chance of happening at least once a year only for hazards rarer than 1 week in 100. For a more common one it said only that it happens most years.
+
 ## [0.19.1] - 2026-12-01
 - **Today's dot in the pattern explorer answers hover anywhere on it.** The ring marking today's plan had no fill, so its tooltip showed only when the pointer sat on the ring's edge. Found by a scripted check of every Deeper dive tool (tabs, tooltips, CSV and PNG downloads, the lab, the pattern explorer's Planner run, and the Planner's computed deeper dive and risk) on desktop and phone.
 
