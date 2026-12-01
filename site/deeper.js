@@ -475,7 +475,7 @@
       vis.forEach((r) => {
         const isSel = r === sel, jit = ((r.i * 7) % 9 - 4) * (W < 520 ? 0.6 : 1);
         const tip = `<b>${r.is_current ? "Today's plan" : r.label}</b><br>${r.family} · ${r.weekly_sorties} sorties a week${r.sute ? ` · SUTE ${r.sute.toFixed(2)}` : ""}<br>${pct(r.p)} of weeks hold${r.is_current ? "" : ` (${pts(r.p - cur.p)} vs today)`}${r.fails_short ? `<br>Fails: ${r.fails_short}` : ""}<br>Click to compare`;
-        g += `<circle cx="${X(r.weekly_sorties) + jit}" cy="${Y(r.p)}" r="${r.is_current ? 7 : isSel ? 6 : 4.5}" fill="${r.is_current ? "none" : c.s1}" stroke="${r.is_current ? c.bar : isSel ? c.ink : "none"}" stroke-width="2.5" fill-opacity="${isSel ? 1 : 0.65}" data-i="${r.i}" tabindex="0" role="button" data-tip="${esc(tip)}"/>`;
+        g += `<circle cx="${X(r.weekly_sorties) + jit}" cy="${Y(r.p)}" r="${r.is_current ? 7 : isSel ? 6 : 4.5}" fill="${r.is_current ? "transparent" : c.s1}" stroke="${r.is_current ? c.bar : isSel ? c.ink : "none"}" stroke-width="2.5" fill-opacity="${isSel ? 1 : 0.65}" data-i="${r.i}" tabindex="0" role="button" data-tip="${esc(tip)}"/>`;
       });
       svg.innerHTML = g;
       detail();
