@@ -1109,3 +1109,9 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .dd-wk__d small { color: var(--ink-secondary); }
 @media (max-width: 760px) { .dd-pat { grid-template-columns: minmax(0, 1fr); } }
 .dd-wk__t { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }
+/* all the numbers */
+.dd-nums { columns: 2 22rem; column-gap: 1.5rem; }
+.dd-nums__g { break-inside: avoid; margin-bottom: 1rem; }
+.dd-nums__g .data-table td:first-child { white-space: normal; }
+/* The older full result view stays in the DOM for the code that fills it, but the drawers replace it. */
+.legacy-view { display: none !important; }

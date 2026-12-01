@@ -72,7 +72,7 @@ python -m http.server -d site 8000          # view at http://localhost:8000
 python app/run_private.py --config private/inputs.json   # also backtests private/history.csv if present
 ```
 
-**One results page, two data sources.** The Results tab and the Planner's full result read the same way, in five sections: the answer, why weeks fail, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side), and the Planner keeps its full analyst view (all the numbers, SUTE, seasons) one click down. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
+**One results page, two data sources.** The Results tab and the Planner's full result read the same way, in five sections: the answer, why weeks fail, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side). The Planner's run gets the same drawers, plus a Backtest and run history section. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
 
 **Seasonality.** A config's optional `seasonality` block sets each month's rates, fix speed, holiday weeks and surges; the season strip shows how often the same weekly pattern holds in each month. In the planner, load your history in the backtest and use **Use these monthly rates as the season profile**. The public profile is synthetic. Rule R-7 in `docs/MODEL_LOGIC.md`.
 
@@ -109,17 +109,19 @@ Deployed tempo takes three inputs: deployed aircraft (PAA), O&M days, and sortie
 
 The **Check the model against past weeks** section loads a history file (one row per flying day; see `configs/public/history_template.csv` or use **Download the template**). Each week is predicted from its planned schedule and the rates of the weeks before it, then compared with what happened: calibration by prediction band, a Brier accuracy score against always guessing the overall rate, sorties coverage, and day-level agreement. **Try with synthetic history** shows the whole flow on 60 weeks the model generates itself. Optional `planned_first_launch`, `planned_last_land`, `flown_first_launch` and `flown_last_land` columns time each week by its own fly windows; choose planned (tests the plan) or flown (tests the model) when you run it. The file is read in the browser and never uploaded. To backtest real history without it leaving your machine, save it as `private/history.csv` and run `app/run_private.py` (add `--times flown` for flown times); the private Method page then shows the backtest as Done locally. Rules B-1 to B-6 in `docs/MODEL_LOGIC.md`.
 
-## Analyst tools: three views of the same run
+## Deeper dives: the analyst tools
 
-The Results page and the Planner lead with five sections (the answer, why weeks fail, what to change, risk, how sure), each with its **Deeper dive** drawer of analyst tools. The Planner also keeps the older full view below its result, where a toggle switches depth without changing the run:
+The Results page and the Planner's full result lead with five sections. Each ends in a **Deeper dive** drawer with the tools for that question. Every chart reads out on hover, tap or keyboard and downloads as CSV or PNG.
 
-| View | Shows |
+| Section | Tools in its Deeper dive |
 | --- | --- |
-| Leadership | A decision brief built around their questions: can we do it, what the plan costs (front line vs commit, spares scheduled and flown, 2407 adds, weekend repairs), decisions grouped into maintenance and scheduling levers, how much margin each rate has before the plan drops below the bar, and where to focus. Fixes and margins run automatically. |
-| Planner (default) | The schedule shaded by risk (each go's chance of losing a sortie, spares scheduled and used by day), where the plan runs tight, why sorties are lost, watch a week, fixes including moving a sortie, and the turn-pattern search with its efficient frontier. |
-| Analyst | Everything in the planner view, plus what moves the answer (break-even margins for each rate), whether the answer has settled (running estimate and a check against five other seeds), inputs and sources, and all the numbers. |
+| 1 · The answer | Outcome spread (sorties flown, lost and ready next Monday, week by week); through the year, when the config has seasons |
+| 2 · Why weeks fail | Week anatomy (each day and go's miss share, spares used); watch a week, aircraft by aircraft |
+| 3 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses; a break-rate by fix-speed map; the pattern explorer (every screened week shape, run any in the Planner) |
+| 4 · Risk | Risk of each change on the DAFI 90-802 matrix |
+| 5 · How sure | Six seeds side by side for each option; all the numbers; downloads and the notebook |
 
-Anyone can switch views at any time, and every view shows the same seed and model version, so a recommendation can always be traced to its evidence. The choice is remembered in the browser.
+The same tools run in Python in `notebooks/deep_dive.ipynb`, on personal computers only: Python is usually not allowed on government computers. The Planner also has **Backtest and run history** below its result.
 
 ## Reading the results
 
