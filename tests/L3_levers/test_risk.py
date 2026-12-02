@@ -3,7 +3,9 @@ import pytest
 
 from helpers import example
 from tps.L3_levers.levers import build_levers, combined_lever
-from tps.L3_levers.risk import (MATRIX, assess, exposure, hazards, probability_category, risk_level)
+from tps.L0_inputs.schemas import validate_config
+from tps.L3_levers.risk import (DEFAULT_SEVERITY, MATRIX, MISSIONS, assess, exposure, hazards,
+                                probability_category, risk_level)
 from tps.L4_evidence.runs import run_plan
 
 
@@ -52,7 +54,7 @@ def test_residual_risk_uses_the_best_helping_change():
         {"label": "Adds", "metrics": metrics(0.898, lost=0.006, under=0.0006, monday=0.099, short=0.013), "group": "helps"},
         {"label": "Weekend", "metrics": metrics(0.80, lost=0.12, under=0.002, monday=0.097, short=0.012), "group": "little"},
     ]
-    out = assess(base, changes)
+    out = assess(base, changes, mission="readiness")
     assert out["recommended"] == "Adds"
     assert out["initial_overall"] == "H" and out["residual_overall"] == "M"
     row = {h["id"]: h for h in out["hazards"]}
@@ -114,6 +116,50 @@ def test_unit_severity_overrides_the_suggestion():
     base = metrics(0.9, monday=0.05)
     row = {h["id"]: h for h in assess(base, [], severity={"short_next_monday": "I"})["hazards"]}
     assert row["short_next_monday"]["severity"] == "I" and row["short_next_monday"]["initial"]["level"] == "EH"
+
+
+def test_severity_follows_the_mission():
+    # [D-6] a routine training week is the default; a missed week is Moderate, not Critical
+    base = metrics(0.26, lost=0.74, under=0.26, monday=0.05)
+    out = assess(base, [])
+    row = {h["id"]: h for h in out["hazards"]}
+    assert out["mission"] == "training" and out["severity_basis"]
+    assert row["sortie_lost"]["severity"] == "IV" and row["under_required"]["severity"] == "III"
+    # a routine week that misses often is High at most, never Extremely high
+    assert out["initial_overall"] == "H"
+    assert all(h["severity_set_by"] == "mission" for h in out["hazards"])
+    # the same week as a tasked mission: missing it fails the tasking
+    tasked = assess(base, [], mission="tasked")
+    assert {h["id"]: h for h in tasked["hazards"]}["under_required"]["severity"] == "I"
+    assert tasked["initial_overall"] == "EH"
+    # severity never rises as the mission gets less demanding
+    order = ["IV", "III", "II", "I"]
+    for k in DEFAULT_SEVERITY:
+        ranks = [order.index(MISSIONS[m]["severity"][k]) for m in ("training", "readiness", "tasked")]
+        assert ranks == sorted(ranks)
+    # the unit's own severity wins over the mission's, and is marked as the unit's
+    own = {h["id"]: h for h in assess(base, [], mission="tasked", severity={"under_required": "IV"})["hazards"]}
+    assert own["under_required"]["severity"] == "IV" and own["under_required"]["severity_set_by"] == "unit"
+    assert own["sortie_lost"]["severity"] == "II"
+
+
+def test_severity_does_not_change_the_recommendation():
+    # [D-6] risk is information: the recommendation is the same under any mission
+    base = metrics(0.26, lost=0.74, under=0.14)
+    changes = [{"label": "One more spare every day", "escalation": "maintenance", "group": "helps", "metrics": metrics(0.88, lost=0.1)},
+               {"label": "Allow 2407 adds", "escalation": "adds", "group": "helps", "metrics": with_adds(metrics(0.97, lost=0.006), 0.74)}]
+    picks = {assess(base, changes, mission=m)["recommended"] for m in MISSIONS}
+    assert picks == {"One more spare every day"}
+
+
+def test_config_risk_block_is_checked():
+    # [D-6] the config's risk block: a known mission, and I to IV for known hazards
+    config = example()
+    assert validate_config({**config, "risk": {"mission": "tasked", "severity": {"backlog": "IV"}}}) == []
+    errors = validate_config({**config, "risk": {"mission": "war", "severity": {"backlog": "V", "weather": "I"}}})
+    assert any("risk.mission" in e for e in errors)
+    assert any("risk.severity.backlog" in e for e in errors) and any("weather" in e for e in errors)
+    assert validate_config({**config, "risk": {"owner": "x"}})
 
 
 def test_exposure_over_a_year():

@@ -41,7 +41,7 @@ self.onmessage = async (event) => {
     else if (type === "combine") text = api.combine(payload.levers, payload.base, payload.changes);
     else if (type === "lab") text = api.lab(payload.config, payload.values, payload.seed, payload.iterations, payload.curve || null);
     else if (type === "deeper") text = api.deeper(payload.config, payload.seed, payload.iterations, payload.spread);
-    else if (type === "risk") text = api.risk(payload.base, payload.changes, payload.spares === undefined ? null : payload.spares);
+    else if (type === "risk") text = api.risk(payload.base, payload.changes, payload.spares === undefined ? null : payload.spares, payload.risk || null);
     else if (type === "patterns_analyze") text = api.patterns_analyze(payload.config, payload.results, payload.target);
     else throw new Error(`Unknown request: ${type}`);
     self.postMessage({ id, ok: true, result: JSON.parse(text) });

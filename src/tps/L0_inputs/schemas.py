@@ -32,7 +32,7 @@ LEGACY_FIX_KEYS = (("fix_8hr_rate", 8.0), ("fix_12hr_rate", 12.0), ("fix_24hr_ra
 MAX_GOES = 4
 TOP_KEYS = (
     "schema", "name", "notes", "inventory", "rates", "rules", "schedule",
-    "required_sorties", "success", "options", "sources", "sute", "seasonality", "variant_groups",
+    "required_sorties", "success", "options", "sources", "sute", "seasonality", "risk", "variant_groups",
 )
 GROUP_KEYS = ("pai", "schedule", "required_sorties", "rates", "spares_available", "notes")
 
@@ -189,6 +189,8 @@ def validate_config(config: Any) -> list[str]:
     errors += _validate_sute(config.get("sute"))
     from tps.L0_inputs.seasonality import validate_seasonality
     errors += validate_seasonality(config.get("seasonality"))
+    from tps.L3_levers.risk import validate_risk   # [D-6] mission and the unit's severities
+    errors += validate_risk(config.get("risk"))
 
     inventory = config.get("inventory", {})
     if not isinstance(inventory, dict) or set(inventory) - {"pai"}:
@@ -644,7 +646,7 @@ def group_config(config: dict[str, Any], name: str) -> dict[str, Any]:
     import copy
     group = config["variant_groups"][name]
     out = {k: copy.deepcopy(v) for k, v in config.items()
-           if k not in ("variant_groups", "seasonality", "sute", "success", "required_sorties", "schedule", "sources")}
+           if k not in ("variant_groups", "seasonality", "sute", "success", "required_sorties", "schedule", "sources", "risk")}
     out["name"] = name
     out["inventory"] = {"pai": group["pai"]}
     out["schedule"] = copy.deepcopy(group["schedule"])

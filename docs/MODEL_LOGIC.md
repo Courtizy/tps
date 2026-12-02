@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.20**
+**Turn Pattern Sustainability, model `tps` 0.21**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -667,7 +667,7 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 
 ### D-1: Hazards from a run
 **Source:** DAFPAM 90-803 ¶2.7 (Step 1, identify the hazards); model choice for which hazards.
-**Rule:** Each way a week can fail (M-1) is a hazard, and its probability is the share of simulated weeks it happened in: a planned sortie is not flown; fewer than the required sorties fly; fewer than the recovery target are ready next Monday; a day starts short of aircraft for its lines and spares; and, when they occur, a day planned above commit and a repair backlog over the limit. Each has a suggested severity (Critical for missing the weekly requirement, Moderate for the rest). Severity is the unit's call, so the suggestion can be replaced.
+**Rule:** Each way a week can fail (M-1) is a hazard, and its probability is the share of simulated weeks it happened in: a planned sortie is not flown; fewer than the required sorties fly; fewer than the recovery target are ready next Monday; a day starts short of aircraft for its lines and spares; and, when they occur, a day planned above commit and a repair backlog over the limit. Each has a suggested severity that follows the week's mission (D-6). Severity is the unit's call, so the suggestion can be replaced.
 **Code:** `L3_levers/risk.py` → `hazards`, `DEFAULT_SEVERITY`.
 **Test:** `test_hazards_read_the_run_as_shares_of_weeks`.
 
@@ -679,7 +679,7 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 
 ### D-3: The risk matrix
 **Source:** The standard joint risk assessment matrix, of the form shown in DAFPAM 90-803 Figure 4.2 and DAFI 90-802. Check the cells against the MAJCOM or wing supplement in use.
-**Rule:** Severity (I Catastrophic, II Critical, III Moderate, IV Negligible) and probability (A to E) give a risk level of Extremely high, High, Medium, or Low. Rows read I: EH EH H H M; II: EH H H M L; III: H M M L L; IV: M L L L L. A unit's own severity replaces the suggestion.
+**Rule:** Severity (I Catastrophic, II Critical, III Moderate, IV Negligible) and probability (A to E) give a risk level of Extremely high, High, Medium, or Low. Rows read I: EH EH H H M; II: EH H H M L; III: H M M L L; IV: M L L L L. A unit's own severity replaces the suggestion (D-6).
 **Code:** `L3_levers/risk.py` → `MATRIX`, `risk_level`, `assess`.
 **Test:** `test_matrix_is_the_standard_grid`, `test_unit_severity_overrides_the_suggestion`.
 
@@ -694,6 +694,12 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 **Rule:** The chance a weekly hazard happens at least once in 52 weeks is $1 - (1 - p)^{52}$, treating weeks as independent. It says how often the commander should expect to see a rare failure, not how likely any one week is.
 **Code:** `L3_levers/risk.py` → `exposure`.
 **Test:** `test_exposure_over_a_year`.
+
+### D-6: Severity follows the mission
+**Source:** The joint severity definitions used with the DAFPAM 90-803 matrix (¶4.4): I Catastrophic, loss of the ability to accomplish the mission; II Critical, significantly degraded mission capability or unit readiness; III Moderate, degraded mission capability or unit readiness; IV Negligible, little or no adverse impact on mission capability. Which definition fits each hazard is this model's suggestion.
+**Rule:** The unit says what a lost sortie costs that week (Planner step 4, or `risk.mission` in a config), and each hazard's suggested severity follows. **Routine training** (the default): a lost sortie IV, missing the weekly requirement III, short next Monday III, a day short of aircraft IV, above commit III, backlog III. A missed training sortie is rescheduled, and missing the week degrades readiness without failing a mission. **Exercise, inspection or upgrade deadline**: lost sortie III, missed requirement II, the rest III. **Tasked mission**: lost sortie II, missed requirement I (the tasking is not met), short next Monday II, a day short II, above commit III, backlog II. Severity never falls as the mission gets more demanding. A unit's own severity for any hazard (`risk.severity`, I to IV) replaces the mission's, and is marked as set by the unit. Results and the brief state the mission and its reason beside the matrix. Severity changes risk levels only, never the recommended change (D-4).
+**Code:** `L3_levers/risk.py` → `MISSIONS`, `severity_for`, `validate_risk`, `assess`.
+**Test:** `test_severity_follows_the_mission`, `test_severity_does_not_change_the_recommendation`, `test_config_risk_block_is_checked`.
 
 ---
 
