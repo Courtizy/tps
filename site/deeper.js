@@ -21,7 +21,7 @@
   const pts = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)} pts`;
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
   const C = () => ({ s1: css("--series-1"), s2: css("--series-2"), s3: css("--series-3"), ink: css("--ink"), ink2: css("--ink-secondary"),
-    line: css("--line"), panel: css("--panel"), bar: css("--status-warning-text"), bad: css("--status-critical"), good: css("--status-good") });
+    line: css("--line"), panel: css("--panel"), bar: css("--status-warning-text"), bad: css("--status-critical"), good: css("--status-good"), warn: css("--status-warning") });
 
   /* ------------------------------------------------------------ tooltip: hover, tap or keyboard focus */
   let tip = null, pinned = null;
@@ -486,6 +486,9 @@
     // The goal is the engine's weekly requirement (patterns.analyze → required_sorties), drawn as a line to fly at or above.
     const ins = p.simulation && p.simulation.inputs ? p.simulation.inputs : {};
     const goal = (S.analysis && S.analysis.required_sorties) || ins.required_sorties || null;
+    // The success targets [M-8] as shaded bands, floors from the engine. Yellow and Orange share the warning hue at two strengths.
+    const bands = (S.analysis && S.analysis.risk_bands) || [];
+    const BAND_LOOK = { Green: ["good", 0.10, "\u2713"], Yellow: ["warn", 0.12, "!"], Orange: ["warn", 0.26, "!"], Red: ["bad", 0.08, "\u2715"] };
     const xs = P.map((r) => r.weekly_sorties).concat(goal ? [goal] : []), x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1;
     const fullWeeks = (S.confirmWeeks || p.record.metrics.iterations || 0).toLocaleString("en-US");
     const screenWeeks = S.screenWeeks ? S.screenWeeks.toLocaleString("en-US") : null;
@@ -506,11 +509,18 @@
     const fig = figure(320, (svg, W, H) => {
       const c = C(), m = { l: 40, r: 14, t: goal ? 26 : 12, b: 36 };
       const X = (v) => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => m.t + (1 - v) * (H - m.t - m.b);
-      let g = "";
+      let g = "", bandText = "";
+      bands.forEach((b, i) => {
+        const top = i ? bands[i - 1].floor : 1, [hue, op, icon] = BAND_LOOK[b.name] || ["line", 0.1, ""];
+        const range = b.floor > 0 ? `${Math.round(b.floor * 100)}\u2013${Math.round(top * 100)}%` : `below ${Math.round(top * 100)}%`;
+        g += `<rect x="${m.l}" y="${Y(top)}" width="${W - m.l - m.r}" height="${Y(b.floor) - Y(top)}" fill="${c[hue]}" fill-opacity="${op}"><title>${b.name}: ${range} of weeks hold</title></rect>`;
+        bandText += tx(W - m.r - 4, Y(top) + 15, `${icon} ${b.name} ${range}`, "end", "dd-band");
+      });
       for (let v = 0; v <= 1.0001; v += 0.2) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c.line}"/>${tx(m.l - 6, Y(v) + 4, Math.round(v * 100), "end")}`;
+      g += bandText;   // labels over the grid lines
       for (let v = Math.ceil(x0 / 2) * 2; v <= x1; v += W < 520 ? 4 : 2) g += tx(X(v), H - m.b + 16, v, "middle");
       g += tx((m.l + W - m.r) / 2, H - 4, "Sorties a week", "middle");
-      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>${tx(W - m.r - 4, Y(BAR) - 5, "85% bar", "end")}`;
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(BAR)}" y2="${Y(BAR)}" stroke="${c.bar}" stroke-dasharray="5 4" stroke-width="1.5"/>${tx(m.l + 4, Y(BAR) - 5, "85% bar")}`;
       if (goal) {
         const gx = X(goal), nearRight = gx > W - m.r - 120;
         g += `<line x1="${gx}" x2="${gx}" y1="${m.t - 8}" y2="${H - m.b}" stroke="${c.ink}" stroke-width="1.5"/>` +
@@ -564,7 +574,7 @@
       ? `<b>At ${cur.weekly_sorties} sorties a week, the best shape found is ${esc(same.label)} at ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan, on the same ${fullWeeks} weeks. `
       : `<b>At ${cur.weekly_sorties} sorties a week, the best shape screened is ${esc(same.label)} at about ${pct(same.p)}</b>, against ${pct(cur.p)} for today's plan; a short screen can't separate gaps of a point or two. `) : "";
     return { name: "Pattern explorer", q: "Is there a better shape for the week?",
-      note: `${headline}Each dot is one week shape${est}.${goal ? ` The solid line marks the goal of ${goal} sorties a week; shapes to its right fly at least the goal.` : ""} ${esc(cover)} Filter by family, hover any dot, and click one to see its week beside today's.`,
+      note: `${headline}Each dot is one week shape${est}.${goal ? ` The solid line marks the goal of ${goal} sorties a week; shapes to its right fly at least the goal.` : ""}${bands.length ? " The shaded bands are the model's set success targets (Green, Yellow, Orange, Red), not a published standard." : ""} ${esc(cover)} Filter by family, hover any dot, and click one to see its week beside today's.`,
       body: [chips, fig, box],
       dl: downloads("tps_patterns", () => [["label", "family", "weekly_sorties", "success", "is_current", "totals"], ...P.map((r) => [r.label, r.family, r.weekly_sorties, r.p, r.is_current ? 1 : 0, r.totals.join("-")])], () => fig.svg) };
   }

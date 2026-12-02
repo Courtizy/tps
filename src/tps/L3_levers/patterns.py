@@ -19,7 +19,7 @@ from statistics import mean
 from typing import Any
 
 from tps.L2_metrics.metrics import CAUSE_WORDS
-from tps.L0_inputs.rules import commit_aircraft, day_spares
+from tps.L0_inputs.rules import RISK_BANDS, commit_aircraft, day_spares
 from tps.L0_inputs.schemas import DayPlan, load_scenario
 
 FAMILIES = (
@@ -413,6 +413,7 @@ def analyze(config: dict[str, Any], results: list[dict[str, Any]], success_targe
     return {
         "success_target": success_target,
         "required_sorties": required,
+        "risk_bands": [{"floor": floor, "name": name} for floor, name in RISK_BANDS],   # [M-8], for the explorer's shading
         "focus_target": focus,
         "per_target": per_target,
         "families": family_rows,
