@@ -150,10 +150,14 @@ def combine(levers_json: str, base_metrics_json: str, changes_json: str) -> str:
     return json.dumps(combined_lever(json.loads(levers_json), gains))
 
 
-def risk(base_metrics_json: str, changes_json: str, spares_available: int | None = None) -> str:
-    """Initial and residual risk for a plan and its tested changes [D-4]."""
+def risk(base_metrics_json: str, changes_json: str, spares_available: int | None = None,
+         risk_json: str | None = None) -> str:
+    """Initial and residual risk for a plan and its tested changes [D-4], with the config's
+    mission and the unit's own severities [D-6]."""
     from tps.L3_levers.risk import assess
-    return json.dumps(assess(json.loads(base_metrics_json), json.loads(changes_json), spares_available=spares_available))
+    block = json.loads(risk_json) if risk_json else {}
+    return json.dumps(assess(json.loads(base_metrics_json), json.loads(changes_json), spares_available=spares_available,
+                             mission=block.get("mission"), severity=block.get("severity")))
 
 
 def lab(config_json: str, values_json: str, seed: int, iterations: int, curve: str | None = None) -> str:
