@@ -228,6 +228,7 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
         reported = ch["metrics"].get("reported", {})
         rows.append({"label": ch["label"], "cost": ch.get("cost", ""), "gain": gain, "helps": helps,
                      "escalation": escalation(ch), "adds_share": reported.get("share_weeks_with_2407_adds", 0.0),
+                     "recovery_target": ch["metrics"].get("recovery", {}).get("target"),
                      "probability_success": ch["metrics"]["probability_success"],
                      "overall": overall([risk[k]["level"] for k in shown]),
                      "hazards": {k: {f: risk[k][f] for f in ("share", "category", "level", "year")} for k in shown}})
@@ -242,6 +243,11 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
         if rec:
             r = rec["hazards"].get(k) or {"share": 0.0, "category": "E", "level": risk_level(h["severity"], "E"), "year": 0.0}
             row["residual"] = r
+            # [D-1] a change that adds committed aircraft raises next Monday's target, and its share is
+            # measured against its own target, so the label names both
+            t0, t1 = base.get("recovery", {}).get("target"), rec.get("recovery_target")
+            if k == "short_next_monday" and t1 is not None and t0 is not None and t1 != t0:
+                row["label"] = f"Too few aircraft ready next Monday ({t0} as written, {t1} with the change)"
         table.append(row)
     return {
         "matrix": {"rows": list(MATRIX), "columns": list(COLUMNS), "cells": MATRIX,

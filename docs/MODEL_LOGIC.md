@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.21**
+**Turn Pattern Sustainability, model `tps` 0.22**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -669,7 +669,7 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 **Source:** DAFPAM 90-803 ¶2.7 (Step 1, identify the hazards); model choice for which hazards.
 **Rule:** Each way a week can fail (M-1) is a hazard, and its probability is the share of simulated weeks it happened in: a planned sortie is not flown; fewer than the required sorties fly; fewer than the recovery target are ready next Monday; a day starts short of aircraft for its lines and spares; and, when they occur, a day planned above commit and a repair backlog over the limit. Each has a suggested severity that follows the week's mission (D-6). Severity is the unit's call, so the suggestion can be replaced.
 **Code:** `L3_levers/risk.py` → `hazards`, `DEFAULT_SEVERITY`.
-**Test:** `test_hazards_read_the_run_as_shares_of_weeks`.
+**Test:** `test_hazards_read_the_run_as_shares_of_weeks`, `test_next_monday_label_names_both_targets_when_the_change_raises_it`.
 
 ### D-2: Probability per week
 **Source:** DAFPAM 90-803 ¶4.5.2.1 probability levels. Applying them to one week is this model's choice.

@@ -103,6 +103,17 @@ def test_recommendation_follows_the_escalation_order():
     assert plain["recommended"] == both["label"]
 
 
+def test_next_monday_label_names_both_targets_when_the_change_raises_it():
+    # [D-1] the residual share is against the change's own target
+    base = metrics(0.26, lost=0.74, monday=0.025, target=5)
+    spare = {"label": "One more spare every day", "escalation": "maintenance", "group": "helps",
+             "metrics": metrics(0.90, lost=0.01, monday=0.099, target=6)}
+    row = {h["id"]: h for h in assess(base, [spare])["hazards"]}["short_next_monday"]
+    assert row["label"] == "Too few aircraft ready next Monday (5 as written, 6 with the change)"
+    same = {h["id"]: h for h in assess(base, [{**spare, "metrics": metrics(0.9, monday=0.03, target=5)}])["hazards"]}
+    assert same["short_next_monday"]["label"] == "Fewer than 5 aircraft ready next Monday"
+
+
 def test_combined_change_takes_its_higher_step():
     # [D-4] a pair with 2407 adds is an adds change
     levers = [{"label": "Spare", "kind": "lever", "escalation": "maintenance", "patch": {"a": 1}},
