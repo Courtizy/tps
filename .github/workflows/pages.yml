@@ -14,8 +14,10 @@ permissions:
   pages: write
   id-token: write
 
+# Deploys share one group so the newest main wins; each pull request gets its own group so a
+# PR's tests never cancel a deploy (or another PR's tests).
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('test-{0}', github.ref) || 'pages' }}
   cancel-in-progress: true
 
 jobs:

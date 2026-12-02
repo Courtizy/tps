@@ -219,6 +219,64 @@ function flyWindowsFromForm() {
   return windows;
 }
 
+/* ------------------------------------------------------------ the season profile editor [R-7] */
+const SEASON_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SEASON_SCALES = [["mc_scale", "mc_rate"], ["break_scale", "break_rate"], ["abort_scale", "ground_abort_rate"]];
+
+// A month entry as editor values: measured rates become multipliers on this plan's rates.
+function seasonEntryToScales(entry, cfg) {
+  const out = { note: entry.note || "", holiday: Boolean(entry.holiday), surge: Boolean(entry.surge) };
+  let measured = false;
+  for (const [scale, rate] of SEASON_SCALES) {
+    if (entry[scale] !== undefined) out[scale] = entry[scale];
+    else if (entry[rate] !== undefined && cfg.rates[rate]) { out[scale] = entry[rate] / cfg.rates[rate]; measured = true; }
+  }
+  if (entry.fix_scale !== undefined) out.fix_scale = entry.fix_scale;
+  else if (Array.isArray(entry.fix_windows) && entry.fix_windows.length) {
+    const base = fixWindows(cfg);
+    const ratios = entry.fix_windows.map((w) => { const b = base.find((x) => Number(x.hours) === Number(w.hours)); return b && b.rate ? w.rate / b.rate : null; }).filter((r) => r !== null);
+    if (ratios.length) { out.fix_scale = ratios.reduce((a, b) => a + b, 0) / ratios.length; measured = true; }
+  }
+  return { values: out, measured };
+}
+
+function seasonToForm(cfg) {
+  const block = cfg.seasonality || {};
+  const months = block.months || {};
+  $("season_source").value = block.source || "";
+  let measured = false;
+  const num = (v) => (v === undefined || v === null ? "" : String(Math.round(v * 100) / 100));
+  $("season-body").replaceChildren(...SEASON_MONTHS.map((month) => {
+    const conv = seasonEntryToScales(months[month] || {}, cfg);
+    measured = measured || conv.measured;
+    const v = conv.values;
+    const cell = (key) => el("td", {}, el("input", { type: "number", min: "0.05", max: "5", step: "0.05", inputmode: "decimal", "data-season": key, "data-month": month,
+      "aria-label": `${month} ${key.replace("_scale", "").replace("mc", "MC rate").replace("abort", "aborts").replace("break", "breaks").replace("fix", "fix speed")} multiplier`, placeholder: "1", value: num(v[key]) }));
+    const box = (key) => el("td", {}, el("input", { type: "checkbox", "data-season": key, "data-month": month, "aria-label": `${month} ${key}`, checked: v[key] || null }));
+    return el("tr", {}, el("th", { scope: "row", text: month }), cell("mc_scale"), cell("break_scale"), cell("abort_scale"), cell("fix_scale"), box("holiday"), box("surge"),
+      el("td", {}, el("input", { type: "text", "data-season": "note", "data-month": month, "aria-label": `${month} note`, value: v.note })));
+  }));
+  $("season-from-history").hidden = !measured;
+}
+
+function seasonFromForm() {
+  const months = {};
+  for (const input of $("season-body").querySelectorAll("input")) {
+    const { season: key, month } = input.dataset;
+    const entry = (months[month] = months[month] || {});
+    if (input.type === "checkbox") { if (input.checked) entry[key] = true; }
+    else if (key === "note") { if (input.value.trim()) entry.note = input.value.trim(); }
+    else if (input.value.trim() !== "") {
+      const v = Number(input.value);
+      if (Number.isFinite(v) && v > 0 && Math.abs(v - 1) > 1e-9) entry[key] = Math.min(5, Math.round(v * 1000) / 1000);
+    }
+  }
+  for (const m of Object.keys(months)) if (!Object.keys(months[m]).some((k) => k !== "note")) delete months[m];
+  if (!Object.keys(months).length) return null;
+  const source = $("season_source").value.trim();
+  return { ...(source ? { source } : {}), months };
+}
+
 function configToForm(cfg) {
   $("name").value = cfg.name || "";
   $("pai").value = cfg.inventory.pai;
@@ -258,6 +316,7 @@ function configToForm(cfg) {
   $("risk_mission").value = (cfg.risk && cfg.risk.mission) || "training";
   buildGrid(cfg, profile.goes_per_day);
   buildFlyWindows(cfg);
+  seasonToForm(cfg);
   flyPlaceholders();
   updateTotals();
   $("config-json").value = JSON.stringify(cfg, null, 2);
@@ -316,6 +375,8 @@ function formToConfig() {
   cfg.options.repeat_rate = fromPct($("repeat_rate").value || 0);
   cfg.options.recur_rate = fromPct($("recur_rate").value || 0);
   cfg.options.allow_2407_adds = $("allow_2407_adds").checked;
+  const seasons = seasonFromForm();
+  if (seasons) cfg.seasonality = seasons; else delete cfg.seasonality;
   // [D-6] training is the default, so it isn't written; the unit's own severities stay as given
   const mission = $("risk_mission").value;
   cfg.risk = { ...(cfg.risk || {}) };
@@ -398,6 +459,8 @@ function updateSummaries() {
   set("sum-rules", `Commit ${$("commit_rate").value}%, spares ${$("spare_rate").value}%, first day ${$("first_day_fix_hours").value} hr`);
   const hours = (id) => ({ 0: "none", 8: "8 hr", 12: "12 hr", 16: "16 hr", 24: "24 hr" }[$(id).value] || `${$(id).value} hr`);
   set("sum-week", `${$("event_mode").selectedOptions[0].text}; 2407 ${$("allow_2407_adds").checked ? "on" : "off"}; Sat ${hours("sat_hours")}, Sun ${hours("sun_hours")}`);
+  const seasonRows = [...$("season-body").querySelectorAll("tr")].filter((r) => [...r.querySelectorAll("input")].some((i) => (i.type === "checkbox" ? i.checked : i.value.trim() !== "" && i.dataset.season !== "note")));
+  set("sum-seasons", seasonRows.length ? `${seasonRows.length} month${seasonRows.length > 1 ? "s" : ""} differ from the base week` : "Not set: every month is the base week");
   set("plan-bar-name", $("name").value || "Untitled plan");
   const sute = pai ? (weekly / (pai * flyingDays(config || {}).length)).toFixed(2) : "0";
   set("plan-bar-sum", `${pai} PAI, ${goes} go${goes > 1 ? "es" : ""}, ${weekly} sorties, SUTE ${sute}`);
@@ -829,6 +892,12 @@ async function testFixes(record) {
     insight.fixes = results;
     renderFixes(record);
     renderSummary(record);
+    // [R-8] judge the months again, now with the recommended change
+    if (record.config.seasonality && insight.risk && insight.risk.recommended) {
+      setBusy(true, "Running each month…");
+      insight.season = null;
+      await loadSeason(record);
+    }
   } catch (error) {
     box.replaceChildren(el("p", { class: "message message-error", text: error.message }));
   } finally {
@@ -1622,7 +1691,7 @@ function renderBacktest() {
         const prof = await main.request("monthly_profile", { csv: backtest.csv });
         if (prof.errors) { showMessages({ errors: prof.errors }); return; }
         const cfg = formToConfig(); cfg.seasonality = prof; loadConfig(cfg);
-        showMessages({ warnings: [`Season profile set from ${prof.source} (${Object.keys(prof.months).length} months). Run the plan to see the season strip.`] });
+        showMessages({ warnings: [`Season profile set from ${prof.source} (${Object.keys(prof.months).length} months). Run the plan, then open Through the year.`] });
       } }),
       el("button", { type: "button", class: "secondary", text: "Download results (CSV)",
       onclick: () => downloadText(csvRows.map((row) => row.join(",")).join("\n"), "tps-backtest-results.csv") })),
@@ -1738,11 +1807,18 @@ let staticInsights = null;   // set when showing a precomputed public preset: no
 const MONTH_NAMES = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June", Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December" };
 const seasonLevel = (p) => (p >= 0.85 ? "good" : p >= 0.70 ? "warning" : "critical");
 
+// The seasonality analysis [R-8] is { months: [...], bar, plan, ... }; an older record carries a bare month list.
+const seasonMonths = (season) => (season && Array.isArray(season.months) ? season.months : Array.isArray(season) ? season : []);
+
 function seasonSentence(season) {
-  const weak = season.filter((m) => m.success < 0.85);
-  if (!weak.length) return "holds at 85% or better in every month";
+  const months = seasonMonths(season);
+  const weak = months.filter((m) => m.success < 0.85);
+  const judged = season && season.plan && season.plan !== "As planned" ? ` with ${season.plan.charAt(0).toLowerCase() + season.plan.slice(1)}` : "";
+  if (!weak.length) return `holds at 85% or better in every month${judged}`;
   const worst = weak.reduce((a, b) => (b.success < a.success ? b : a));
-  return `below 85% in ${weak.length} of 12 months; weakest ${MONTH_NAMES[worst.month]} (${pctText(worst.success)})`;
+  const unfixed = months.filter((m) => m.fix && !m.fix.cleared).map((m) => m.month);
+  return `below 85% in ${weak.length} of 12 months${judged}; weakest ${MONTH_NAMES[worst.month]} (${pctText(worst.success)})` +
+    (unfixed.length ? `; nothing tested clears it in ${unfixed.join(", ")}` : "");
 }
 
 // A month's note plus its flags, without repeating a flag the note already names.
@@ -1758,31 +1834,40 @@ function renderSeason() {
   card.hidden = !season && !insight.seasonPending;
   if (!season) { card.replaceChildren(el("p", { class: "note", role: "status", text: "Running each month's conditions…" })); return; }
   const flagText = { holiday: "holiday week", surge: "surge" };
+  const months = seasonMonths(season);
+  const fixText = (m) => (!m.fix ? "Holds" : m.fix.cleared ? `${m.fix.label} (${pctText(m.fix.success)})` : "Nothing tested clears 85%");
   card.replaceChildren(
     el("h3", { text: "Through the year" }),
-    el("p", { class: "note", text: `The same weekly pattern under each month's conditions: ${seasonSentence(season)}.` }),
-    el("ol", { class: "season-strip", "aria-label": "Chance the plan holds, by month" }, season.map((m) => el("li", {
-      class: `season-cell season-${seasonLevel(m.success)}`, title: seasonConditions(m, flagText).join(" · ") },
+    el("p", { class: "note", text: `Each month's conditions on this plan: ${seasonSentence(season)}. The full analysis is in Results › The answer › Deeper dive › Through the year.` }),
+    el("ol", { class: "season-strip", "aria-label": "Chance the plan holds, by month" }, months.map((m) => el("li", {
+      class: `season-cell season-${seasonLevel(m.success)}`, title: [...seasonConditions(m, flagText), m.fix ? `To clear 85%: ${fixText(m)}` : ""].filter(Boolean).join(" · ") },
       el("span", { class: "season-month", text: m.month }),
       el("span", { class: "season-pct num", text: pctText(m.success) }),
       m.flags.length ? el("span", { class: "season-flag", text: m.flags.map((f) => (f === "holiday" ? "H" : "S")).join(" ") }) : null))),
-    el("p", { class: "note", text: "H: holiday week (one fewer flying day, no weekend repairs). S: surge (exercise or fiscal-year-end push). Hover a month for what drives it." }),
+    el("p", { class: "note", text: "H: holiday week (one fewer flying day, no weekend recovery shifts). S: surge (exercise or fiscal-year-end push)." }),
     el("div", { class: "table-wrap", "data-views": "ana" }, el("table", { class: "data-table" },
-      el("thead", {}, el("tr", {}, ["Month", "Success", "95% range", "Weakest day", "Main cause", "Conditions"].map((t) => el("th", { text: t })))),
-      el("tbody", {}, season.map((m) => el("tr", {},
+      el("thead", {}, el("tr", {}, ["Month", "Success", "95% range", "Drivers", "To clear 85%", "Conditions"].map((t) => el("th", { text: t })))),
+      el("tbody", {}, months.map((m) => el("tr", {},
         el("td", { text: m.month }), el("td", { class: "num", text: pctText(m.success, 1) }),
         el("td", { class: "num", text: `${pctText(m.ci95[0])}–${pctText(m.ci95[1])}` }),
-        el("td", { text: m.weakest_day || "None" }),
-        el("td", { text: m.main_cause ? { lost_abort_uncovered: "ground abort, no spare left", lost_turn_short: "no aircraft back for a turn", lost_first_go_short: "day starts short" }[m.main_cause] : "None" }),
+        el("td", { text: (m.drivers || []).map((d) => `${d.label} ${d.effect >= 0 ? "+" : "−"}${Math.abs(d.effect * 100).toFixed(0)}`).join(", ") || "None" }),
+        el("td", { text: fixText(m) }),
         el("td", { text: seasonConditions(m, flagText).join("; ") || "Base week" })))))),
   );
+}
+
+// The change the months are judged with [R-8]: Results' recommended change once the changes are tested.
+function seasonPlan() {
+  const rec = insight.risk && insight.risk.recommended;
+  const fix = rec && (insight.fixes || []).find((f) => f.label === rec && f.patch);
+  return fix ? { patch: fix.patch, label: insight.risk.recommended_name || rec } : { patch: {}, label: "As planned" };
 }
 
 async function loadSeason(record) {
   if (staticInsights || insight.season || !record.config.seasonality || !Object.keys(record.config.seasonality.months || {}).length) { renderSeason(); return; }
   insight.seasonPending = true; renderSeason();
   try {
-    const season = await main.request("season", { config: JSON.stringify(record.config), runs: Math.min(1000, record.iterations), seed: record.seed });
+    const season = await main.request("season", { config: JSON.stringify(record.config), runs: Math.min(1000, record.iterations), seed: record.seed, plan: JSON.stringify(seasonPlan()) });
     if (lastRecord === record) { insight.season = season; }
   } catch { /* the strip stays hidden */ }
   insight.seasonPending = false;
@@ -2054,6 +2139,11 @@ function wireForm() {
     if (event.target.id === "config-json" || event.target.id === "seed") return;
     updateTotals();
     scheduleCheck();
+  });
+  $("season-clear").addEventListener("click", () => {
+    $("season-body").querySelectorAll("input").forEach((i) => { if (i.type === "checkbox") i.checked = false; else i.value = ""; });
+    $("season_source").value = "";
+    updateTotals(); scheduleCheck();
   });
   $("goes_per_day").addEventListener("change", () => {
     config = formToConfig();

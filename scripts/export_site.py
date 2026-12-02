@@ -108,7 +108,8 @@ def short_change_name(label: str) -> str:
 
 def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool, paired_runs: int = 0) -> dict:
     """Everything the shared results views show, precomputed by the engine so the public page only displays it."""
-    from tps.L0_inputs.seasonality import has_seasonality, season_view
+    from tps.L0_inputs.seasonality import has_seasonality
+    from tps.L3_levers.seasons import season_analysis
     from tps.L1_engine.replay import replay
     from tps.L3_levers.levers import build_levers, combined_lever
     from tps.L3_levers.risk import assess
@@ -168,8 +169,14 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     risk["recommended_name"] = short_change_name(risk["recommended"]) if risk["recommended"] else None
     from tps.L3_levers.deeper import deeper_dive
     deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives
+    season = None
+    if has_seasonality(config):   # [R-8] months judged with the recommended change, as Results recommends it
+        patches = {lv["label"]: lv["patch"] for lv in levers_all + ([combo] if combo else [])}
+        rec = risk.get("recommended")
+        season = season_analysis(config, min(1000, runs), seed, plan_patch=patches.get(rec),
+                                 plan_label=(risk.get("recommended_name") or rec) if rec in patches else None)
     out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
-           "season": season_view(config, min(1000, runs), seed) if has_seasonality(config) else None, "search": None}
+           "season": season, "search": None}
     if with_search and "variant_groups" not in config:   # the pattern search moves a pooled fleet's lines only
         from tps.L3_levers.patterns import analyze, generate
         from tps.L3_levers.sweep import plan_sweep

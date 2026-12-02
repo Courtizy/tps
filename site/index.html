@@ -218,6 +218,25 @@
           </div>
           </div>
         </details>
+        <details class="section" data-sec="seasons">
+          <summary><span class="sec-title">Through the year (season profile)</span><span class="sec-sum" id="sum-seasons"></span></summary>
+          <div class="sec-body">
+          <p class="note">How each month differs from the week above. Leave a cell blank for "same as the base week". Multipliers apply to this plan's rates: 1.2 breaks means 20% more breaks; 0.9 fix speed means each fix window fixes 10% fewer. A holiday week drops the last flying day and the weekend recovery shifts; a surge adds a sortie to each go where commit allows. Weather counts only through these rates.</p>
+          <label class="field season-source">Where these numbers come from
+            <input id="season_source" type="text" placeholder="For example: unit history FY24 to FY25, or a planning estimate">
+          </label>
+          <div class="table-wrap">
+          <table class="season-table">
+            <thead><tr><th scope="col">Month</th><th scope="col">MC rate ×</th><th scope="col">Breaks ×</th><th scope="col">Aborts ×</th><th scope="col">Fix speed ×</th><th scope="col">Holiday</th><th scope="col">Surge</th><th scope="col">Note</th></tr></thead>
+            <tbody id="season-body"></tbody>
+          </table>
+          </div>
+          <div class="button-row">
+            <button type="button" id="season-clear" class="secondary small">Clear the profile</button>
+          </div>
+          <p class="note" id="season-from-history" hidden>Monthly rates measured from history are shown as multipliers on this plan's rates.</p>
+          </div>
+        </details>
       </section>
 
       <section class="step" data-step="4" aria-labelledby="step4-h" hidden>
