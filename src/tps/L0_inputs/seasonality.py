@@ -50,19 +50,16 @@ def _windows(rates: dict[str, Any]) -> list[dict[str, float]]:
     return [{"hours": h, "rate": rates[k]} for k, h in (("fix_8hr_rate", 8), ("fix_12hr_rate", 12), ("fix_24hr_rate", 24)) if k in rates]
 
 
-def month_config(base: dict[str, Any], month: str) -> dict[str, Any]:
-    """The base week under one month's conditions."""
-    from tps.L0_inputs.presets import scenario_config
-    entry = ((base.get("seasonality") or {}).get("months") or {}).get(month, {})
-    config = copy.deepcopy(base)
-    config.pop("seasonality", None)
-    rates = config["rates"]
+def _season_rates(rates: dict[str, Any], entry: dict[str, Any], base: bool) -> None:
+    """One month's conditions on a rates block. A group's block holds only the rates it overrides."""
     for key, scale in (("mc_rate", "mc_scale"), ("break_rate", "break_scale"), ("ground_abort_rate", "abort_scale")):
+        if key not in rates:
+            continue
         if key in entry:
             rates[key] = float(entry[key])
         elif scale in entry:
             rates[key] = min(1.0, rates[key] * float(entry[scale]))
-    if "fix_windows" in entry or "fix_scale" in entry:
+    if ("fix_windows" in entry or "fix_scale" in entry) and (base or "fix_windows" in rates):
         windows = entry.get("fix_windows") or _windows(rates)
         scale = float(entry.get("fix_scale", 1.0))
         for key in ("fix_8hr_rate", "fix_12hr_rate", "fix_24hr_rate"):
@@ -72,6 +69,17 @@ def month_config(base: dict[str, Any], month: str) -> dict[str, Any]:
             floor = max(floor, min(1.0, float(w["rate"]) * scale))
             fixed.append({"hours": w["hours"], "rate": round(floor, 6)})
         rates["fix_windows"] = fixed
+
+
+def month_config(base: dict[str, Any], month: str) -> dict[str, Any]:
+    """The base week under one month's conditions."""
+    from tps.L0_inputs.presets import scenario_config
+    entry = ((base.get("seasonality") or {}).get("months") or {}).get(month, {})
+    config = copy.deepcopy(base)
+    config.pop("seasonality", None)
+    groups = [g["rates"] for g in config.get("variant_groups", {}).values() if g.get("rates")]
+    for rates in [config["rates"]] + groups:   # [V-2] a group's own rates move with the season too
+        _season_rates(rates, entry, base=rates is config["rates"])
     if entry.get("surge"):
         allow = config.get("options", {}).get("allow_2407_adds", False)
         config = scenario_config(config, "surge", "flex" if allow else "spares")
@@ -83,7 +91,9 @@ def month_config(base: dict[str, Any], month: str) -> dict[str, Any]:
         if len(days) > 1:
             off = days.pop()
             rules["flying_days"] = days
-            config["schedule"].pop(off, None)
+            from tps.L0_inputs.presets import schedules
+            for schedule in schedules(config):
+                schedule.pop(off, None)
             if "required_sorties" in config:
                 config["required_sorties"] = round(config["required_sorties"] * len(days) / (len(days) + 1))
         config.setdefault("options", {})["weekend_coverage_hours"] = {"Sat": 0, "Sun": 0}

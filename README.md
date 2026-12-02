@@ -74,6 +74,8 @@ python app/run_private.py --config private/inputs.json   # also backtests privat
 
 **One results page, two data sources.** The Results tab and the Planner's full result read the same way, in five sections: the answer, why weeks fail, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side). The Planner's run gets the same drawers, plus a Backtest and run history section. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
 
+**Variant groups.** A unit that flies variants which can't stand in for each other lists them under `variant_groups`, each with its own aircraft and week; spares and 2407 adds stay inside each group, and Results name the bottleneck group. The synthetic Mixed-Variant Unit shows it. Rules V-1 to V-7 in `docs/MODEL_LOGIC.md`.
+
 **Seasonality.** A config's optional `seasonality` block sets each month's rates, fix speed, holiday weeks and surges; the season strip shows how often the same weekly pattern holds in each month. In the planner, load your history in the backtest and use **Use these monthly rates as the season profile**. The public profile is synthetic. Rule R-7 in `docs/MODEL_LOGIC.md`.
 
 Two guided tours show the engine's real numbers: the Results tour walks the sections and switches examples; the Planner tour runs the plan, adds a spare a day, shows the out-of-date state and opens the full result, then puts the plan back. ← → move, Esc closes.

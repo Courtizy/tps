@@ -93,7 +93,7 @@ def replay(config: dict[str, Any], seed: int, week_index: int) -> dict[str, Any]
         "tails": _tail_bars(log, scenario, 24 * len(all_days), week["repair_backlog"] + days[-1]["available_eod"]),
         "lost": [{"t": e["t"], "day": e["day"], "go": e["go"], "cause": e["cause"]} for e in log if e["kind"] == "lost"],
         "story": _story(log, days, score, all_days, t),
-        "why": _why(log, days, score, scenario, t),
+        "why": _group_why(log, days, week, score, scenario, t) if scenario.groups else _why(log, days, score, scenario, t),
         "events": log,
     }
 
@@ -122,6 +122,12 @@ def _tail_bars(log, scenario, week_end: float, start_mc: int) -> list[dict[str, 
             if e["clock_start"] > e["t"]:
                 row["bars"].append({"kind": "wait", "start": e["t"], "end": e["clock_start"], "reason": "first-day rule"})
             row["bars"].extend(_fix_pieces(e["clock_start"], e["ready"], coverage, e["window"], week_end))
+    owners = []   # [V-1] which group each tail belongs to, in the order the engine numbered them
+    for group in scenario.groups:
+        owners += [group.name] * group.scenario.inventory.ready_at_start(group.scenario.rates.mc_rate)
+    for i, row in tails.items():
+        if i < len(owners):
+            row["group"] = owners[i]
     return [tails[i] for i in sorted(tails)]
 
 
@@ -156,24 +162,25 @@ def _story(log, days, score, all_days, t) -> list[dict[str, Any]]:
     go_lines: dict[tuple[str, int], dict[str, Any]] = {}
     for e in log:
         kind = e["kind"]
+        pre = f"{e['group']}: " if e.get("group") else ""   # [V-1] each line names its variant group
         if kind == "day":
             spare_text = f", {len(e['spares'])} spare{'s' if len(e['spares']) != 1 else ''}" if e["spares"] else ""
             by_day[e["day"]].append({"h": e["t"], "p": 0, "t": t(e["t"]), "tone": "danger" if e["ready"] < e["needed"] else "",
-                                     "text": f"{e['ready']} aircraft ready, {e['needed']} needed "
+                                     "text": f"{pre}{e['ready']} aircraft ready, {e['needed']} needed "
                                              f"({e['first_go']} on the first go{spare_text})."})
         elif kind == "go":
-            line = {"h": e["t"], "p": 1, "t": t(e["t"]), "tone": "", "text": "", "go": e["go"], "needed": e["needed"]}
-            go_lines[(e["day"], e["go"])] = line
+            line = {"h": e["t"], "p": 1, "t": t(e["t"]), "tone": "", "text": "", "go": e["go"], "needed": e["needed"], "pre": pre}
+            go_lines[(e["day"], e["go"], pre)] = line
             by_day[e["day"]].append(line)
         elif kind == "launch":
-            launches.setdefault((e["day"], e["go"]), []).append(e["tail"] + 1)
+            launches.setdefault((e["day"], e["go"], pre), []).append(e["tail"] + 1)
             if e["role"] in ("spare", "2407", "lineup"):
-                by_day[e["day"]].append({"h": e["t"], "p": 4, "t": t(e["t"]), "tone": "", "text": f"Tail {e['tail'] + 1} launches on go {e['go']}{ROLE_WORDS[e['role']]}."})
+                by_day[e["day"]].append({"h": e["t"], "p": 4, "t": t(e["t"]), "tone": "", "text": f"{pre}Tail {e['tail'] + 1} launches on go {e['go']}{ROLE_WORDS[e['role']]}."})
         elif kind == "abort":
-            by_day[e["day"]].append({"h": e["t"], "p": 2, "t": t(e["t"]), "tone": "warn", "text": f"Tail {e['tail'] + 1} ground aborts on go {e['go']}."})
+            by_day[e["day"]].append({"h": e["t"], "p": 2, "t": t(e["t"]), "tone": "warn", "text": f"{pre}Tail {e['tail'] + 1} ground aborts on go {e['go']}."})
         elif kind == "break":
             note = " again (repeat or recur)" if e["rebreak"] else ""
-            by_day[e["day"]].append({"h": e["t"], "p": 2, "t": t(e["t"]), "tone": "warn", "text": f"Tail {e['tail'] + 1} lands Code 3{note} from go {e['go']}."})
+            by_day[e["day"]].append({"h": e["t"], "p": 2, "t": t(e["t"]), "tone": "warn", "text": f"{pre}Tail {e['tail'] + 1} lands Code 3{note} from go {e['go']}."})
         elif kind == "fix":
             day = all_days[min(int(e["t"] // 24), len(all_days) - 1)]
             if e["beyond"]:
@@ -181,15 +188,15 @@ def _story(log, days, score, all_days, t) -> list[dict[str, Any]]:
             else:
                 wait = f" Work starts {t(e['clock_start'])} (first-day rule)." if e["clock_start"] > e["t"] else ""
                 text = f"Tail {e['tail'] + 1}: {e['window']:g}-hour fix, ready {t(e['ready'])}.{wait}"
-            by_day[day].append({"h": e["t"], "p": 3, "t": t(e["t"]), "tone": "", "text": text})
+            by_day[day].append({"h": e["t"], "p": 3, "t": t(e["t"]), "tone": "", "text": pre + text})
         elif kind == "lost":
-            by_day[e["day"]].append({"h": e["t"], "p": 5, "t": t(e["t"]), "tone": "danger", "text": f"Go {e['go']} sortie lost: {_cause_words(e['cause'])}."})
-    for (day, go), line in go_lines.items():
-        tails = launches.get((day, go), [])
+            by_day[e["day"]].append({"h": e["t"], "p": 5, "t": t(e["t"]), "tone": "danger", "text": f"{pre}Go {e['go']} sortie lost: {_cause_words(e['cause'])}."})
+    for (day, go, pre), line in go_lines.items():
+        tails = launches.get((day, go, pre), [])
         flown = f"{len(tails)} of {line['needed']} flown" + (f" (tails {_tail_list(tails)})" if tails else "")
-        line["text"] = f"Go {go} launches: {flown}."
+        line["text"] = f"{pre}Go {go} launches: {flown}."
         line["tone"] = "danger" if len(tails) < line["needed"] else ""
-        del line["go"], line["needed"]
+        del line["go"], line["needed"], line["pre"]
     out = []
     for index, d in enumerate(days):
         lines = sorted(by_day.get(d["day"], []), key=lambda line: (line["h"], line["p"]))
@@ -235,6 +242,23 @@ def _down_reason(log, tail: int, at: float, t) -> str:
     if fix["beyond"]:
         return f"Tail {tail + 1} {what} {when} and wasn't fixed within the longest window."
     return f"Tail {tail + 1} {what} {when} and needed {fix['window']:g} hours (ready {t(fix['ready'])})."
+
+
+# [V-6]
+def _group_why(log, days, week, score, scenario, t) -> list[str]:
+    """The chain of events behind the week's first failure, told for the group it happened in."""
+    if score["succeeds"]:
+        return _why(log, days, score, scenario, t)
+    flying = scenario.rules.flying_days
+    for k, group in enumerate(scenario.groups):
+        own_days = [d["groups"][k] for d in days]
+        own = score_week(own_days, week["groups"][k], flying)
+        if own["succeeds"]:
+            continue
+        own_log = [e for e in log if e.get("group") == group.name]
+        lines = _why(own_log, own_days, own, group.scenario, t)
+        return [f"The week failed in {group.name} ({group.scenario.inventory.pai} aircraft), whose aircraft can't fly the other groups' lines."] + lines
+    return _why(log, days, score, scenario, t)
 
 
 def _why(log, days, score, scenario, t) -> list[str]:

@@ -1,4 +1,14 @@
 {
+  "mixed_fleet": {
+    "engine_digest": {
+      "11": "b1d2322ade6cb002f873d36465f86f2a2c1c1ea101190dff533ca749b2dd72c6",
+      "2026": "1eae4cb14bb604e332bbe6048476eb79845dfe5b87973d4403aa40a93f00e74c"
+    },
+    "probability_success": {
+      "11": 0.106,
+      "2026": 0.093
+    }
+  },
   "synthetic_3go": {
     "engine_digest": {
       "11": "cbad9237e4aa091db3b2d6bbb410cde09d5d70ab224ff8d8a12602ef512c6996",

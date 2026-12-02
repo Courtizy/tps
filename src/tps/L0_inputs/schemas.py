@@ -19,6 +19,7 @@ from tps.L0_inputs.rules import (
     RuleSet,
     aircraft_required,
     commit_aircraft,
+    day_spares,
 )
 
 SCHEMA = "tps-core/1"
@@ -31,8 +32,9 @@ LEGACY_FIX_KEYS = (("fix_8hr_rate", 8.0), ("fix_12hr_rate", 12.0), ("fix_24hr_ra
 MAX_GOES = 4
 TOP_KEYS = (
     "schema", "name", "notes", "inventory", "rates", "rules", "schedule",
-    "required_sorties", "success", "options", "sources", "sute", "seasonality", "risk",
+    "required_sorties", "success", "options", "sources", "sute", "seasonality", "risk", "variant_groups",
 )
+GROUP_KEYS = ("pai", "schedule", "required_sorties", "rates", "spares_available", "notes")
 
 
 class ConfigError(ValueError):
@@ -44,6 +46,11 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Inventory:
     pai: int
+    start_mc: int | None = None   # [V-5] set for a variant group: its share of the unit's ready aircraft
+
+    def ready_at_start(self, mc_rate: float) -> int:
+        """Aircraft ready at the start of the week [R-1]: PAI x MC rate rounded down, or a group's share [V-5]."""
+        return self.start_mc if self.start_mc is not None else max(0, math.floor(self.pai * mc_rate))
 
 
 @dataclass(frozen=True)
@@ -109,6 +116,8 @@ class Scenario:
     sute_basis: str = "sute"              # what the home requirement matches: "sute" or "per_aircraft"
     sute_ceiling: float | None = None     # surge capacity, if the unit sets one
     required_from_sute: bool = False
+    # [V-1] Variant groups: aircraft that can't stand in for each other. Empty = one pooled fleet.
+    groups: tuple["VariantGroup", ...] = ()
 
     @property
     def goes_per_day(self) -> int:
@@ -117,6 +126,14 @@ class Scenario:
             return len(self.options.go_times)
         used = [sum(1 for g in plan.goes if g) for plan in self.schedule.values()]
         return max(used + [1])
+
+
+@dataclass(frozen=True)
+class VariantGroup:
+    """One variant group: its own aircraft, rates, schedule and spares, run as its own fleet [V-1]."""
+    name: str
+    scenario: Scenario
+    required_sorties: int | None = None   # the group's own weekly requirement, if it has one [V-3]
 
 
 # ---------------------------------------------------------------- helpers
@@ -161,10 +178,13 @@ def validate_config(config: Any) -> list[str]:
             errors.append(f"Unknown key: {key}")
     if config.get("schema") != SCHEMA:
         errors.append(f'schema must be "{SCHEMA}"')
-    for key in ("inventory", "rates", "rules", "schedule"):
+    grouped = "variant_groups" in config
+    for key in ("inventory", "rates", "rules") + (() if grouped else ("schedule",)):
         if key not in config:
             errors.append(f"Missing: {key}")
-    if "required_sorties" not in config and "sute" not in config:
+    if grouped and "schedule" in config:
+        errors.append("With variant_groups, each group holds its own schedule: remove the top-level schedule")
+    if "required_sorties" not in config and "sute" not in config and not _groups_set_requirements(config):
         errors.append("Missing: required_sorties (or a sute block to work it out from)")
     errors += _validate_sute(config.get("sute"))
     from tps.L0_inputs.seasonality import validate_seasonality
@@ -237,25 +257,9 @@ def validate_config(config: Any) -> list[str]:
             errors.append("rules.standard_patterns must be a list of patterns like [8, 6, 4], each go no larger than the one before")
 
     schedule = config.get("schedule", {})
-    plan_keys = {f.name for f in fields(DayPlan)}
-    if not isinstance(schedule, dict):
-        errors.append("schedule must be an object keyed by flying day")
-    else:
-        for day, plan in schedule.items():
-            if day not in flying:
-                errors.append(f"schedule.{day} is not a flying day")
-            if not isinstance(plan, dict):
-                errors.append(f"schedule.{day} must be an object")
-                continue
-            for key, value in plan.items():
-                if key not in plan_keys:
-                    errors.append(f"Unknown field: schedule.{day}.{key}")
-                elif not (value is None and key == "spares") and not _count(value):
-                    errors.append(f"schedule.{day}.{key} must be a whole number")
-            goes = [plan.get(k, 0) for k in ("first_go", "second_go", "third_go", "fourth_go")]
-            if all(_count(g) for g in goes) and any(goes[i + 1] > goes[i] for i in range(3)):
-                # [R-5]
-                errors.append(f"schedule.{day}: each go must be no larger than the one before")
+    errors += _validate_schedule(schedule, flying, "schedule")
+    if grouped:
+        errors += _validate_groups(config.get("variant_groups"), flying, inventory)
 
     if "required_sorties" in config and not _count(config["required_sorties"]):
         errors.append("required_sorties must be a whole number")
@@ -275,16 +279,82 @@ def validate_config(config: Any) -> list[str]:
     profile = options.get("go_profile") if isinstance(options.get("go_profile"), dict) else None
     goes_allowed = (profile.get("goes_per_day") if profile else
                     len(options["go_times"]) if isinstance(options.get("go_times"), list) else MAX_GOES)
-    if isinstance(schedule, dict) and _count(goes_allowed):
-        names = ("first_go", "second_go", "third_go", "fourth_go")
-        for day, plan in schedule.items():
-            if isinstance(plan, dict) and any(_count(plan.get(n, 0)) and plan.get(n, 0) > 0
-                                              for n in names[goes_allowed:]):
-                errors.append(f"schedule.{day} plans more goes than the {goes_allowed} per day the go profile allows")
+    schedules = {"schedule": schedule}
+    if grouped and isinstance(config.get("variant_groups"), dict):
+        schedules = {f"variant_groups.{name}.schedule": group.get("schedule", {})
+                     for name, group in config["variant_groups"].items() if isinstance(group, dict)}
+    for where, sched in schedules.items():
+        if isinstance(sched, dict) and _count(goes_allowed):
+            names = ("first_go", "second_go", "third_go", "fourth_go")
+            for day, plan in sched.items():
+                if isinstance(plan, dict) and any(_count(plan.get(n, 0)) and plan.get(n, 0) > 0
+                                                  for n in names[goes_allowed:]):
+                    errors.append(f"{where}.{day} plans more goes than the {goes_allowed} per day the go profile allows")
 
     sources = config.get("sources", {})
     if not isinstance(sources, dict) or not all(isinstance(v, str) for v in sources.values()):
         errors.append("sources must map names to text")
+    return errors
+
+
+def _validate_schedule(schedule: Any, flying: tuple[str, ...], where: str) -> list[str]:
+    errors = []
+    plan_keys = {f.name for f in fields(DayPlan)}
+    if not isinstance(schedule, dict):
+        return [f"{where} must be an object keyed by flying day"]
+    for day, plan in schedule.items():
+        if day not in flying:
+            errors.append(f"{where}.{day} is not a flying day")
+        if not isinstance(plan, dict):
+            errors.append(f"{where}.{day} must be an object")
+            continue
+        for key, value in plan.items():
+            if key not in plan_keys:
+                errors.append(f"Unknown field: {where}.{day}.{key}")
+            elif not (value is None and key == "spares") and not _count(value):
+                errors.append(f"{where}.{day}.{key} must be a whole number")
+        goes = [plan.get(k, 0) for k in ("first_go", "second_go", "third_go", "fourth_go")]
+        if all(_count(g) for g in goes) and any(goes[i + 1] > goes[i] for i in range(3)):
+            # [R-5]
+            errors.append(f"{where}.{day}: each go must be no larger than the one before")
+    return errors
+
+
+# [V-1]
+def _validate_groups(groups: Any, flying: tuple[str, ...], inventory: Any) -> list[str]:
+    """variant_groups: {"name": {"pai", "schedule", optional "required_sorties", "rates", "spares_available"}}."""
+    if not isinstance(groups, dict) or not groups:
+        return ['variant_groups must map each group\'s name to its aircraft and schedule, like {"A": {"pai": 6, "schedule": {...}}}']
+    errors, total = [], 0
+    for name, group in groups.items():
+        where = f"variant_groups.{name}"
+        if not isinstance(group, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        errors += [f"Unknown field: {where}.{key}" for key in group if key not in GROUP_KEYS]
+        if not _count(group.get("pai")) or group.get("pai") == 0:
+            errors.append(f"{where}.pai must be a whole number above 0")
+        else:
+            total += group["pai"]
+        if "schedule" not in group:
+            errors.append(f"{where}.schedule is missing")
+        else:
+            errors += _validate_schedule(group["schedule"], flying, f"{where}.schedule")
+        if group.get("required_sorties") is not None and not _count(group["required_sorties"]):
+            errors.append(f"{where}.required_sorties must be a whole number or null")
+        if group.get("spares_available") is not None and not _count(group["spares_available"]):
+            errors.append(f"{where}.spares_available must be a whole number or null")
+        rates = group.get("rates", {})
+        if not isinstance(rates, dict):
+            errors.append(f"{where}.rates must be an object")
+            continue
+        allowed = set(RATE_KEYS) | {"fix_windows"}
+        errors += [f"Unknown rate: {where}.rates.{key}" for key in rates if key not in allowed]
+        errors += [f"{where}.rates.{key} must be between 0 and 1" for key in RATE_KEYS if key in rates and not _share(rates[key])]
+        if "fix_windows" in rates:
+            errors += [e.replace("rates.", f"{where}.rates.", 1) for e in _validate_windows(rates["fix_windows"])]
+    if isinstance(inventory, dict) and _count(inventory.get("pai")) and not errors and total != inventory["pai"]:
+        errors.append(f"inventory.pai ({inventory['pai']}) must equal the variant groups' aircraft added up ({total})")
     return errors
 
 
@@ -509,11 +579,20 @@ def required_from_sute(config: dict[str, Any]) -> int:
     return both["match_per_aircraft" if basis == "per_aircraft" else "match_sute"]
 
 
+def _groups_set_requirements(config: dict[str, Any]) -> bool:
+    """Every variant group has its own weekly requirement, so the unit's is their sum [V-3]."""
+    groups = config.get("variant_groups")
+    return isinstance(groups, dict) and bool(groups) and all(
+        isinstance(g, dict) and _count(g.get("required_sorties")) for g in groups.values())
+
+
 # ---------------------------------------------------------------- loading
 def load_scenario(config: dict[str, Any]) -> Scenario:
     errors = validate_config(config)
     if errors:
         raise ConfigError(errors)
+    if "variant_groups" in config:
+        return _load_grouped(config)
     raw_rules = dict(config["rules"])
     for key in ("flying_days", "recovery_days"):
         if key in raw_rules:
@@ -552,6 +631,89 @@ def load_scenario(config: dict[str, Any]) -> Scenario:
         sute_basis=(config.get("sute") or {}).get("requirement_basis", "sute"),
         required_from_sute="required_sorties" not in config,
     )
+
+
+# Unit-wide limits on the plan's shape: checked on the whole unit's schedule, not each group's.
+UNIT_ONLY_RULES = ("max_daily_sorties", "max_second_go", "max_third_go", "max_fourth_go",
+                   "max_day_to_day_delta", "standard_patterns")
+GO_FIELDS = ("first_go", "second_go", "third_go", "fourth_go")
+
+
+def group_config(config: dict[str, Any], name: str) -> dict[str, Any]:
+    """One variant group as a config of its own: its aircraft, schedule and rates, the unit's
+    rules and options [V-1]. Commit and the plan-shape limits are unit-wide, so they are checked
+    on the whole unit, not here: the group's commit is all its own aircraft."""
+    import copy
+    group = config["variant_groups"][name]
+    out = {k: copy.deepcopy(v) for k, v in config.items()
+           if k not in ("variant_groups", "seasonality", "sute", "success", "required_sorties", "schedule", "sources", "risk")}
+    out["name"] = name
+    out["inventory"] = {"pai": group["pai"]}
+    out["schedule"] = copy.deepcopy(group["schedule"])
+    rates = dict(out["rates"])
+    own = group.get("rates", {})
+    if "fix_windows" in own:
+        for key, _ in LEGACY_FIX_KEYS:
+            rates.pop(key, None)
+    rates.update(copy.deepcopy(own))   # [V-2] a group's own rates, else the unit's
+    out["rates"] = rates
+    rules = {k: v for k, v in out["rules"].items() if k not in UNIT_ONLY_RULES}
+    rules["commit_rate"] = 1.0
+    rules["spares_available"] = group.get("spares_available")
+    out["rules"] = rules
+    out["required_sorties"] = group.get("required_sorties") or 0
+    return out
+
+
+# [V-1] [V-4]
+def _load_grouped(config: dict[str, Any]) -> Scenario:
+    import dataclasses
+    names = list(config["variant_groups"])
+    configs = {name: group_config(config, name) for name in names}
+    loaded = {name: load_scenario(c) for name, c in configs.items()}
+    flying = loaded[names[0]].rules.flying_days
+    spares = {name: {day: day_spares(loaded[name].schedule[day], loaded[name].rules) for day in flying} for name in names}
+    cap = config["rules"].get("spares_available")
+    if cap is not None:
+        # [V-4] The unit-wide cap holds across groups: trim from the group asking for the most.
+        for day in flying:
+            while sum(spares[n][day] for n in names) > cap:
+                most = max(reversed(names), key=lambda n: spares[n][day])
+                spares[most][day] -= 1
+                configs[most]["schedule"].setdefault(day, {})["spares"] = spares[most][day]
+        loaded = {name: load_scenario(c) for name, c in configs.items()}
+    unit = {k: v for k, v in config.items() if k != "variant_groups"}
+    unit["schedule"] = {}
+    for day in flying:
+        plans = [loaded[n].schedule[day] for n in names]
+        goes = [sum(p.goes[i] for p in plans) for i in range(MAX_GOES)]
+        unit["schedule"][day] = {**{GO_FIELDS[i]: goes[i] for i in range(MAX_GOES) if goes[i]},
+                                 "spares": sum(spares[n][day] for n in names)}
+    if "required_sorties" not in unit and "sute" not in unit:
+        unit["required_sorties"] = sum(config["variant_groups"][n]["required_sorties"] for n in names)
+    scenario = load_scenario(unit)
+    shares = _ready_shares([loaded[n] for n in names])
+    groups = tuple(VariantGroup(name=n, required_sorties=config["variant_groups"][n].get("required_sorties"),
+                                scenario=dataclasses.replace(loaded[n], inventory=Inventory(pai=loaded[n].inventory.pai, start_mc=k)))
+                   for n, k in zip(names, shares))
+    return dataclasses.replace(scenario, groups=groups)
+
+
+# [V-5]
+def _ready_shares(groups: list[Scenario]) -> list[int]:
+    """Each group's ready aircraft at the start of the week.
+
+    Rounding each group down on its own would lose up to one aircraft per group (7, 3 and 2
+    aircraft at 75% would start 5 + 2 + 1 = 8 ready, not the unit's 9). So the unit's total,
+    rounded down once, is shared out by largest remainder; ties go to the group listed first.
+    """
+    expected = [g.inventory.pai * g.rates.mc_rate for g in groups]
+    shares = [math.floor(e + 1e-9) for e in expected]
+    extra = math.floor(sum(expected) + 1e-9) - sum(shares)
+    order = sorted(range(len(groups)), key=lambda i: (-(expected[i] - shares[i]), i))
+    for i in order[:extra]:
+        shares[i] += 1
+    return shares
 
 
 # [F-1]
@@ -612,4 +774,25 @@ def plan_warnings(scenario: Scenario) -> list[str]:
             warnings.append(f"Planned SUTE ({planned_sute:.2f}) is above the surge ceiling ({scenario.sute_ceiling:.2f}).")
     if scenario.required_sorties > planned:
         warnings.append(f"Required sorties ({scenario.required_sorties}) exceed planned sorties ({planned}).")
+    warnings += _group_warnings(scenario)
+    return warnings
+
+
+# [V-1]
+def _group_warnings(scenario: Scenario) -> list[str]:
+    """A group can only fly its own aircraft: flag days that ask for more than it has, or usually has ready."""
+    warnings = []
+    for group in scenario.groups:
+        sc = group.scenario
+        pai, ready = sc.inventory.pai, sc.inventory.ready_at_start(sc.rates.mc_rate)
+        for day in sc.rules.flying_days:
+            need = aircraft_required(sc.schedule[day], sc.rules)
+            if need > pai:
+                warnings.append(f"{group.name}, {day}: needs {need} aircraft (lines + spares) but the group has {pai}.")
+            elif need > ready:
+                warnings.append(f"{group.name}, {day}: needs {need} aircraft (lines + spares); at its MC rate "
+                                f"about {ready} of its {pai} start the week ready.")
+        planned = sum(sc.schedule[d].daily_sorties for d in sc.rules.flying_days)
+        if group.required_sorties and group.required_sorties > planned:
+            warnings.append(f"{group.name}: required sorties ({group.required_sorties}) exceed planned sorties ({planned}).")
     return warnings
