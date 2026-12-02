@@ -126,10 +126,16 @@ def backtest_template(config_json: str) -> str:
     return json.dumps({"csv": template(json.loads(config_json))})
 
 
-def season(config_json: str, runs: int, seed: int) -> str:
-    from tps.L0_inputs.seasonality import has_seasonality, season_view
+def season(config_json: str, runs: int, seed: int, plan_json: str | None = None) -> str:
+    """The seasonality analysis [R-8]; plan_json is {"patch": {...}, "label": "..."} for the change months are judged with."""
+    from tps.L0_inputs.seasonality import has_seasonality
+    from tps.L3_levers.seasons import season_analysis
     config = json.loads(config_json)
-    return json.dumps(season_view(config, int(runs), int(seed)) if has_seasonality(config) else None)
+    if not has_seasonality(config):
+        return json.dumps(None)
+    plan = json.loads(plan_json) if isinstance(plan_json, str) and plan_json else {}   # Pyodide's JsNull is not None
+    return json.dumps(season_analysis(config, int(runs), int(seed), plan_patch=plan.get("patch") or None,
+                                      plan_label=plan.get("label") or None))
 
 
 def monthly_profile(csv_text: str) -> str:

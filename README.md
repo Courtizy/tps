@@ -117,7 +117,7 @@ The Results page and the Planner's full result lead with five sections. Each end
 
 | Section | Tools in its Deeper dive |
 | --- | --- |
-| 1 · The answer | Outcome spread (sorties flown, lost and ready next Monday, week by week); through the year, when the config has seasons |
+| 1 · The answer | Outcome spread (sorties flown, lost and ready next Monday, week by week); through the year (which months fall below the bar, why, and the cheapest change that clears it), when the config has seasons |
 | 2 · Why weeks fail | Week anatomy (each day and go's miss share, spares used); watch a week, aircraft by aircraft |
 | 3 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses; a break-rate by fix-speed map; the pattern explorer (every screened week shape, run any in the Planner) |
 | 4 · Risk | Risk of each change on the DAFI 90-802 matrix |

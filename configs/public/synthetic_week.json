@@ -102,11 +102,11 @@
     "months": {
       "Jan": {
         "abort_scale": 1.4,
-        "note": "Winter weather: more aborts"
+        "note": "Winter: higher abort rate"
       },
       "Feb": {
         "abort_scale": 1.3,
-        "note": "Winter weather: more aborts"
+        "note": "Winter: higher abort rate"
       },
       "Mar": {
         "surge": true,
@@ -120,7 +120,7 @@
       "Jul": {
         "break_scale": 1.35,
         "fix_scale": 0.85,
-        "note": "Peak heat"
+        "note": "Peak heat: most breaks, slowest fixes"
       },
       "Aug": {
         "break_scale": 1.3,
@@ -133,12 +133,12 @@
       },
       "Nov": {
         "holiday": true,
-        "note": "Holiday week: one fewer flying day, no weekend repairs"
+        "note": "Holiday week: one fewer flying day, no weekend recovery shifts"
       },
       "Dec": {
         "holiday": true,
         "abort_scale": 1.2,
-        "note": "Holidays and leave, winter weather"
+        "note": "Holidays and leave; winter abort rate"
       }
     }
   }

@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.21**
+**Turn Pattern Sustainability, model `tps` 0.22**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -121,6 +121,12 @@ $$go_{k+1} \le go_k, \qquad \text{goes used} \le \text{goes per day}$$
 **Rule:** A config may carry a `seasonality` block with an entry per month. An entry sets that month's MC, break, and abort rates (or multipliers on the base rates), its fix rates (or a multiplier on them), a **holiday** week (the last flying day dropped from the week and no weekend repairs; the requirement shrinks with it), or a **surge** (the surge week from R-6). The weekly engine is unchanged: each month is a config run like any other, and the season view reports each month's chance of success. `monthly_profile` builds the block from a history file, grouping weeks by calendar month and measuring rates as in B-1. The public profile is synthetic.
 **Code:** `L0_inputs/seasonality.py` → `month_config`, `season_view`; `L4_evidence/backtest.py` → `monthly_profile`.
 **Test:** `test_season_months_change_what_they_say`.
+
+### R-8: Seasonality analysis
+**Source:** Model choice. A planner's seasonal questions are which months need more, what it should be, and why.
+**Rule:** The analysis judges every month with the change Results recommends already applied (or the plan as written when nothing is recommended), so it shows what the seasons add on top of fixing the base week instead of restating the base week's gap. For each month it reports the chance of success and its gap from the base week, all on the same seed. **Drivers:** each condition the month sets (aborts, breaks, MC, fix speed, holiday, surge) is switched off in turn and the month rerun; the effect is the month's chance minus that rerun's. Effects are one at a time and need not add up. **Fix:** for a month below the bar, every change Results tests plus a **lighter start** (one fewer go-1 sortie on the day that sets next Monday's recovery target) is screened at up to 500 weeks on the month's conditions. If one clears the bar, the pick is the earliest escalation step that does (schedule, maintenance, then 2407 adds), then the highest chance. If none does, changes are stacked greedily, the most helpful each time, while each adds at least a point, up to four. The pick is rerun at the full run count. A month nothing clears is reported as such. Weather enters only through the month's rates: weather cancellations are not modeled.
+**Code:** `L3_levers/seasons.py` → `season_analysis`, `_cheapest`, `_lighter_start`.
+**Test:** `test_drivers_name_what_moved_each_month`, `test_months_below_the_bar_get_the_cheapest_change_that_clears_it`, `test_months_are_judged_with_the_recommended_change`, `test_lighter_start_drops_one_sortie_from_the_day_that_sets_the_recovery_target`.
 
 ---
 
