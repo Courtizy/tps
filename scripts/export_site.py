@@ -106,7 +106,8 @@ def short_change_name(label: str) -> str:
     return ", then ".join(parts)
 
 
-def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool, paired_runs: int = 0) -> dict:
+def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: bool, paired_runs: int = 0,
+                 with_season: bool = True) -> dict:
     """Everything the shared results views show, precomputed by the engine so the public page only displays it."""
     from tps.L0_inputs.seasonality import has_seasonality
     from tps.L3_levers.seasons import season_analysis
@@ -170,7 +171,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     from tps.L3_levers.deeper import deeper_dive
     deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives
     season = None
-    if has_seasonality(config):   # [R-8] months judged with the recommended change, as Results recommends it
+    if with_season and has_seasonality(config):   # [R-8] months judged with the recommended change, as Results recommends it
         patches = {lv["label"]: lv["patch"] for lv in levers_all + ([combo] if combo else [])}
         rec = risk.get("recommended")
         season = season_analysis(config, min(1000, runs), seed, plan_patch=patches.get(rec),
@@ -266,8 +267,10 @@ def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: 
         "summary": m["summary_text"],
         "days": days,
         "record": full,
+        # [R-8] the seasons on the baseline week only: surge and short-staffed weeks would stack on each month's
+        # own surge and slow fixes, and the analysis on every preset doesn't fit the deploy's time limit
         "insights": insights_for(config, full, runs, seed, with_search=True,
-                                 paired_runs=paired_runs),
+                                 paired_runs=paired_runs, with_season=scenario == "baseline"),
         **stamp,
     }
 
