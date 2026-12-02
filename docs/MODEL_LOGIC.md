@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.21**
+**Turn Pattern Sustainability, model `tps` 0.22**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -71,7 +71,7 @@ Hour 0 of every day is that day's first launch. Weekends only fix aircraft. "Nex
 
 $$MC_0 = \lfloor PAI \times MC \rfloor$$
 
-**Code:** `L1_engine/reference.py` → `run_week` (`start_mc`).
+**Code:** `L1_engine/reference.py` → `run_week` (`start_mc`); `L0_inputs/schemas.py` → `ready_at_start`.
 **Test:** `test_short_fleet_is_blamed_on_the_first_go`.
 
 ### R-2: Committed aircraft
@@ -709,15 +709,65 @@ The Results Risk section, its Deeper dive and the decision brief assess the plan
 
 ---
 
-## 13. Not modeled yet
+## 13. Variant groups (mixed fleets)
 
+Many units fly several variants or configurations under one PAI count, and some variants hold only two or three aircraft. A line usually needs a particular variant, so a spare, a turn or a 2407 add only helps if it is the same variant. Pooling every aircraft overstates the unit's resilience: a pooled fleet of 12 almost always has a ready aircraft to spare, while a 3-aircraft group at the same MC rate often doesn't. A config with one variant leaves out `variant_groups` and runs exactly as before.
+
+### V-1: Each group flies as its own fleet
+**Source:** Unit convention: variants of one MDS often can't fly each other's lines (configuration, mods, mission equipment).
+**Rule:** `variant_groups` maps each group's name to its own aircraft (`pai`) and its own week (`schedule`, in the same shape as a unit schedule). The groups' aircraft add up to `inventory.pai`, and the unit's day is the groups' days added up. Each group runs the whole week by the rules above with only its own aircraft: its lineup, spares (S-1), turns and 2407 adds (S-3) all come from the group. Each group gets its own random stream, split off the week's stream before any draw, so a change to one group leaves the others' luck untouched (as A-6 does for weeks). Commit (R-2, R-4) and the unit's plan-shape limits (most sorties a day, most per go, day-to-day change, standard patterns) are checked on the whole unit. The plan warns when a group's day needs more aircraft than the group has, or more than it usually starts the week with.
+**Code:** `L0_inputs/schemas.py` → `group_config`, `_load_grouped`, `_group_warnings`; `L1_engine/groups.py` → `group_streams`, `merge_week`; `L1_engine/engine.py` → `run_compiled_week`; `L1_engine/reference.py` → `run_week`.
+**Test:** `test_spares_and_adds_stay_inside_their_group`, `test_grouped_fast_engine_matches_the_reference`, `test_a_group_change_leaves_other_groups_luck_alone`.
+
+### V-2: A group's own rates
+**Source:** Unit convention: variants can differ in MC, break, abort and fix rates.
+**Rule:** A group may set any of `mc_rate`, `break_rate`, `ground_abort_rate` and `fix_windows` under its own `rates`; the rest are the unit's. A season month (R-7) moves a group's own rates the same way it moves the unit's.
+**Code:** `L0_inputs/schemas.py` → `group_config`; `L0_inputs/seasonality.py` → `month_config`.
+**Test:** `test_group_rates_default_to_the_units`.
+
+### V-3: Judging a mixed week
+**Source:** Model choice.
+**Rule:** The unit week succeeds only if it passes M-1 on the unit's totals and every group also flies its own lines every day, has its own aircraft ready, is ready for its own next Monday (M-2, with the group's own target), and meets its own `required_sorties` when the group sets one. A group that sets none has no requirement of its own. When every group sets one and the unit doesn't, the unit's requirement is their sum.
+**Code:** `L2_metrics/metrics.py` → `score_week`; `L0_inputs/schemas.py` → `_groups_set_requirements`.
+**Test:** `test_each_group_meets_its_own_requirement_and_recovery`.
+
+### V-4: Spares in a mixed fleet
+**Source:** Unit convention: a spare must be the right variant.
+**Rule:** Each group works out its spares from its own first go (R-3), rounded up, so a 10% rate gives each flying group at least one spare. A group may set its own `spares_available`. The unit's `spares_available` still caps the day's total: when the groups ask for more, spares come off the group asking for the most (the later-listed group on a tie) until the total fits.
+**Code:** `L0_inputs/schemas.py` → `_load_grouped`; `L0_inputs/presets.py` → `_surge_groups`.
+**Test:** `test_unit_spare_cap_trims_the_group_asking_most`.
+
+### V-5: Ready aircraft at the start of the week
+**Source:** Model choice.
+**Rule:** Rounding each group down on its own would lose up to an aircraft per group (7, 3 and 2 aircraft at 75% would start 5 + 2 + 1 = 8 ready, not the unit's 9). The unit's ready aircraft are rounded down once, from the groups' own PAI × MC added up, and shared out by largest remainder, ties to the group listed first.
+$$MC_0 = \left\lfloor \sum_g PAI_g \times MC_g \right\rfloor$$
+**Code:** `L0_inputs/schemas.py` → `_ready_shares`, `ready_at_start`.
+**Test:** `test_ready_aircraft_are_shared_by_largest_remainder`.
+
+### V-6: Results by group
+**Source:** Model choice.
+**Rule:** Every result for the unit also comes by group: each group's chance of holding its own lines, its weakest day and main cause of loss, and its share of the unit's failed weeks. The **bottleneck** is the group that falls short in the most failed weeks. The play-by-play names each line's group, and its "why" tells the failure in the group where it happened.
+**Code:** `L2_metrics/metrics.py` → `_by_group`; `L1_engine/replay.py` → `_group_why`.
+**Test:** `test_results_name_the_bottleneck_group`.
+
+### V-7: Changes for a mixed fleet
+**Source:** Model choice.
+**Rule:** The day changes of L-1 and L-2 (a spare on the weakest day, a spare every day, one fewer sortie, a moved sortie) are built inside each of the two groups that hold least, each named for its group and changing only that group's week, with commit and the unit's spare cap checked on the unit's day. Allowing 2407 adds and weekend recovery apply to the whole unit. The recommendation keeps its order (D-4): schedule, then spares, then adds. The pattern search (P-1) still moves a pooled fleet's lines only, so it is not offered for a mixed fleet yet.
+**Code:** `L3_levers/levers.py` → `_group_levers`.
+**Test:** `test_group_changes_patch_only_their_group`.
+
+---
+
+## 14. Not modeled yet
+
+- **Partial swaps between variants:** groups never cover each other's lines. A substitution table for variants that can sometimes stand in is a later step.
 - **Multi-week tempo:** each run is one week starting fresh. Fatigue, phase clocks, and hangar queens need multi-week mode.
 - **Off-station flying:** handled outside TPS by changing the aircraft available.
 - **Crew, equipment, and fuel queues:** contention is assumed to be inside the unit's fix rates.
 - **Scheduled maintenance by day:** phase and inspection pulls are folded into the starting MC rate.
 - **Supply and cannibalization:** assumed to be inside the fix rates.
 
-## 14. DAFI 21-101 paragraphs referenced
+## 15. DAFI 21-101 paragraphs referenced
 
 Only paragraphs checked against the public text of DAFI 21-101 (with Change 1) are cited:
 

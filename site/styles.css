@@ -690,6 +690,8 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .rx-crow--head { border-top: 0; font-size: 13px; color: var(--ink-secondary); }
 .rx-crow__name { display: flex; flex-direction: column; gap: 2px; }
 .rx-crow.is-dim .rx-crow__name > span:first-child { color: var(--ink-secondary); }
+.rx-crow.is-bottleneck .rx-crow__name > span:first-child { font-weight: 600; }
+.rx-crow.is-bottleneck .num { color: var(--status-critical); font-weight: 600; }
 .rx-sep { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); padding: 14px 0 4px; }
 
 .rx-lev { display: grid; grid-template-columns: minmax(0, 1fr) 420px 150px; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }

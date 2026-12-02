@@ -62,10 +62,20 @@ def score_week(days: list[dict[str, Any]], week: dict[str, Any], flying_days: tu
     aircraft_ok = all(d["meets_aircraft_required"] for d in flying)
     commit_ok = all(d["within_ttp_commit"] for d in flying)
     target = max((d["aircraft_required"] for d in flying), default=0)
+    next_monday = days[-1]["available_eod"]
+    groups = None
+    if week.get("groups"):
+        # [V-3] each group must meet its own requirement and be ready for its own next Monday
+        groups = [score_week([d["groups"][k] for d in days], w, flying_days) for k, w in enumerate(week["groups"])]
+        meets_sorties = meets_sorties and all(g["meets_sorties"] for g in groups)
+        target = sum(g["recovery_target"] for g in groups)
+        recovery = all(g["recovery"] for g in groups)
+    else:
+        recovery = True
     if week["minimum_required_monday_aircraft"] is not None:
         target = week["minimum_required_monday_aircraft"]
-    next_monday = days[-1]["available_eod"]
-    recovery = next_monday >= target
+        recovery = recovery if groups else True
+    recovery = recovery and next_monday >= target
     threshold = week["backlog_threshold"]
     backlog_ok = threshold is None or week["repair_backlog"] <= threshold
     succeeds = meets_sorties and daily_ok and aircraft_ok and commit_ok and recovery and backlog_ok
@@ -123,6 +133,7 @@ def score_week(days: list[dict[str, Any]], week: dict[str, Any], flying_days: tu
         "lost_first_go_short": sum(d["lost_first_go_short"] for d in flying),
         "recovery_target": target,
         "only_recovery_failed": modes == ["Recovery"],
+        **({"group_ok": [g["succeeds"] for g in groups]} if groups else {}),
     }
 
 
@@ -264,6 +275,8 @@ def summarize(weeks: list[tuple[list[dict], dict]], flying_days: tuple[str, ...]
         },
         "sute": _sute(weeks, flying_days, scores, sute_target, sute_ceiling, sute_basis),
     }
+    if weeks[0][1].get("groups"):
+        metrics["variant_groups"] = _by_group(weeks, scores, flying_days, all_days, deterministic)
     metrics["summary_text"] = plain_summary(metrics)
     return metrics
 
@@ -341,6 +354,49 @@ def _sute(weeks, flying_days, scores, target, ceiling, basis="sute") -> dict[str
 CAUSE_KEYS = ("lost_turn_short", "lost_abort_uncovered", "lost_first_go_short")
 
 
+# [V-6]
+def _by_group(weeks, scores, flying_days, all_days, deterministic) -> dict[str, Any]:
+    """Each variant group's own result, and which group the unit's failed weeks come from.
+
+    A group holds when it flies its own lines every day, has its own aircraft ready, meets its
+    own requirement (if it has one) and is ready for its own next Monday. The bottleneck is the
+    group that fails in the most of the unit's failed weeks.
+    """
+    failed = [s for s in scores if not s["succeeds"]]
+    groups = []
+    for k, first in enumerate(weeks[0][1]["groups"]):
+        own = [([d["groups"][k] for d in days], week["groups"][k]) for days, week in weeks]
+        m = summarize(own, flying_days, all_days, deterministic=deterministic)
+        days = {d: {key: m["daily"][d][key] for key in (
+                    "aircraft_needed", "ready_p10", "ready_p50", "share_short_aircraft", "share_missing_schedule",
+                    "mean_lost_sorties", "mean_spares_used", "mean_2407_adds", "planned_by_go", "spares_planned")}
+                for d in flying_days}
+        groups.append({
+            "name": first["group"],
+            "pai": own[0][0][0]["pai"],
+            "ready_at_start": own[0][0][0]["total_mc_aircraft"],
+            "planned_sorties": m["plan"]["planned_sorties"],
+            "required_sorties": m["plan"]["required_sorties"] or None,
+            "probability_success": m["probability_success"],
+            "ci95_low": m["ci95_low"],
+            "ci95_high": m["ci95_high"],
+            "share_of_failed_weeks": _share(not s["group_ok"][k] for s in failed) if failed else 0.0,
+            "failure_mode_counts": m["failures"]["failure_mode_counts"],
+            "first_failure_day_counts": m["failures"]["first_failure_day_counts"],
+            "weakest_day": m["weakest_day"],
+            "causes": m["causes"],
+            "recovery": m["recovery"],
+            "mean_sorties_flown": m["distributions"]["sorties_flown"]["mean"],
+            "mean_2407_adds_per_week": m["reported"]["mean_2407_adds_per_week"],
+            "mean_spare_sorties_per_week": m["reported"]["mean_spare_sorties_per_week"],
+            "daily": days,
+        })
+    ranked = sorted(groups, key=lambda g: (-g["share_of_failed_weeks"], g["probability_success"]))
+    bottleneck = ranked[0]["name"] if failed else None
+    return {"groups": groups, "bottleneck": bottleneck,
+            "share_failed_weeks_one_group": _share(sum(not ok for ok in s["group_ok"]) == 1 for s in failed) if failed else 0.0}
+
+
 # [M-5]
 def _causes(scores: list[dict], failed: list[dict]) -> dict[str, Any]:
     """Where lost sorties came from, across every week and across failed weeks."""
@@ -404,6 +460,12 @@ def plain_summary(m: dict[str, Any]) -> str:
     if sute.get("target"):
         text += (f" Planned SUTE is {sute['planned']:.2f} against a deployed target of {sute['target']:.2f};"
                  f" the SUTE flown meets it in {round(sute['share_weeks_meeting_target'] * 100)}% of weeks.")
+    groups = m.get("variant_groups") or {}
+    if groups.get("bottleneck"):
+        worst = next(g for g in groups["groups"] if g["name"] == groups["bottleneck"])
+        text += (f" {worst['name']} ({worst['pai']} aircraft) is the bottleneck: it falls short in "
+                 f"{round(worst['share_of_failed_weeks'] * 100)}% of failed weeks, and holds its own lines in "
+                 f"{round(worst['probability_success'] * 100)} of every 100 weeks.")
     adds = m["reported"]["mean_2407_adds_per_week"]
     if adds >= 0.05:
         text += f" The plan depends on about {adds:.1f} 2407 adds a week."

@@ -33,6 +33,12 @@
   function changeName(fix, cfg) {
     const L = fix.label;
     let m;
+    // A variant group's change names the group, then the change as a pooled unit would say it [V-7]
+    if (fix.kind !== "combined" && (m = L.match(/^(.+?): (.)(.*)$/)) && cfg.variant_groups && cfg.variant_groups[m[1]]) {
+      const inner = changeName({ label: m[2].toUpperCase() + m[3] }, { ...cfg, ...cfg.variant_groups[m[1]] });
+      const planned = inner.sub.match(/^(\d+) planned/);
+      return { name: `${m[1]}: ${inner.name}`, sub: planned ? `${planned[1]} ${m[1]} sorties planned` : inner.sub };
+    }
     if (fix.kind === "combined" && fix.parts) {
       // spares first, 2407 adds to cover the rest [D-4]
       const [a, b] = [...fix.parts].sort((x, y) => /2407/.test(x) - /2407/.test(y)).map((label) => changeName({ label }, cfg).name);
@@ -101,6 +107,7 @@
       sub ? h("span", { class: "rx-ki__sub", text: sub }) : null];
     const group = (t) => h("span", { class: "rx-ki__group", text: t });
     const spares = inp.spare_rate ? `${pct(inp.spare_rate)}` : "none";
+    const groups = p.variant_groups || [];
     return h("div", { class: "card rx-ki" },
       h("h2", { class: "rx-card-title", text: "Key inputs" }),
       h("div", { class: "rx-ki__grid" },
@@ -115,8 +122,11 @@
         row("Planned", String(inp.weekly_sorties)),
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
-        p.recovery === "flex" ? row("2407 adds", "allowed") : null),
-      h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement, seed: p.simulation.seed, weeks: p.simulation.runs_used }; } }));
+        p.recovery === "flex" ? row("2407 adds", "allowed") : null,
+        groups.length ? [group("VARIANT GROUPS"), groups.map((g) => row(g.name, `${g.pai} aircraft`, `${g.weekly_sorties} sorties a week`))] : null),
+      groups.length
+        ? h("p", { class: "rx-small rx-ki__run", text: "Variant groups run from a config file for now; the Planner form edits one pooled fleet." })
+        : h("a", { class: "button secondary rx-ki__run", href: "#planner", text: "Run this example myself", onclick: () => { window.tpsPendingConfig = { config: p.record.config, result: p.kpis.weeks_meeting_every_requirement, seed: p.simulation.seed, weeks: p.simulation.runs_used }; } }));
   }
 
   /* ------------------------------------------------------------ 1 · the answer */
@@ -290,7 +300,25 @@
       h("h2", { id: "rx-why", class: "rx-title", text: "Where the week slips, and why" }),
       h("p", { class: "rx-muted", text: `${line} ${cause === "abort_uncovered" ? "Most lost sorties are aborts with no spare to cover them." : cause === "turn_short" ? "Most lost sorties are jets not turned in time for a later go." : ""}` }),
       dayChart(p),
+      byGroup(p),
       causes(p));
+  }
+
+  // [V-6] Which variant group the failed weeks come from. Each group flies only its own lines.
+  function byGroup(p) {
+    const vg = p.record.metrics.variant_groups;
+    if (!vg) return null;
+    const CAUSE = { lost_abort_uncovered: "aborts, no spare left", lost_turn_short: "not turned in time", lost_first_go_short: "too few ready for the first go" };
+    const worst = vg.groups.find((g) => g.name === vg.bottleneck);
+    return h("div", { class: "rx-causes rx-groups" },
+      h("div", { class: "rx-sep", text: "By variant group · aircraft can’t stand in for another group’s lines" }),
+      worst ? h("p", { class: "rx-muted", text: `${worst.name} (${worst.pai} aircraft) is the bottleneck: it falls short in ${pct(worst.share_of_failed_weeks)} of the weeks that fail, and holds its own lines in ${pct(worst.probability_success)} of weeks.` }) : null,
+      h("div", { class: "rx-crow rx-crow--head" }, h("span", { text: "Group" }), h("span", { text: "Weakest day · main loss" }), h("span", { text: "in failed weeks" })),
+      vg.groups.map((g) => h("div", { class: `rx-crow${g.name === vg.bottleneck ? " is-bottleneck" : ""}` },
+        h("span", { class: "rx-crow__name" }, h("span", { text: g.name }),
+          h("span", { class: "rx-small", text: `${g.pai} aircraft, ${g.ready_at_start} ready Monday · ${g.planned_sorties} sorties a week · holds its own lines in ${pct(g.probability_success)} of weeks` })),
+        h("span", { class: "rx-small", text: g.weakest_day ? `${DAY[g.weakest_day]} · ${CAUSE[g.causes.main_cause] || "no losses"}` : "No day at risk" }),
+        h("span", { class: "num", text: pct(g.share_of_failed_weeks) }))));
   }
 
   /* ------------------------------------------------------------ 3 · what to change */

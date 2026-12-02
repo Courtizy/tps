@@ -83,3 +83,8 @@ def test_web_api_runs_the_analysis_only_with_a_profile():
     out = json.loads(web_api.season(json.dumps(seasonal()), 100, 1, json.dumps({"patch": {}, "label": "As planned"})))
     assert len(out["months"]) == 12
     assert json.loads(web_api.season(json.dumps(seasonal()), 100, 1, ""))["plan"] == "As planned"
+
+
+def test_lighter_start_leaves_a_split_fleet_to_its_group_changes():
+    config = json.loads((ROOT / "configs" / "public" / "mixed_fleet.json").read_text())
+    assert _lighter_start(config) == []

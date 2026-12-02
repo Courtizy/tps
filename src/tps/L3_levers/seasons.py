@@ -68,6 +68,8 @@ def _lighter_start(config: dict[str, Any]) -> list[dict[str, Any]]:
     can fly but the fleet can't be ready for that day again by next Monday; lightening the day
     that sets the target is the scheduling answer the standard changes don't test.
     """
+    if "variant_groups" in config:   # each group sets its own target; the group levers cover a split fleet
+        return []
     scenario = load_scenario(config)
     rules = scenario.rules
     flying = [d for d in rules.flying_days if scenario.schedule[d].first_go]

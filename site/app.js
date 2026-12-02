@@ -2094,6 +2094,10 @@ async function verifyFile(input) {
 }
 
 function loadConfig(cfg) {
+  if (cfg && cfg.variant_groups) {   // [V-1] the form edits one pooled fleet; groups run from a config file for now
+    showMessages({ errors: ["This config has variant groups. The Planner form edits one pooled fleet for now, so run it with app/run_private.py or the Python engine."] });
+    return;
+  }
   document.body.classList.remove("plan-collapsed");
   config = structuredClone(cfg);
   configToForm(config);

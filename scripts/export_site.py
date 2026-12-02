@@ -95,11 +95,13 @@ def short_change_name(label: str) -> str:
              (r"^Move one sortie from (\w+) go \d to (\w+) go \d$", r"move a sortie \1 to \2"))
     parts = []
     for part in label.split(" + "):
+        group, _, inner = part.rpartition(": ")   # [V-7] a variant group's change: "Variant B: one more spare on Thu"
+        part = inner[0].upper() + inner[1:] if group else part
         for pattern, repl in rules:
             if re.match(pattern, part):
                 part = re.sub(pattern, repl, part)
                 break
-        parts.append(part)
+        parts.append(f"{group}: {part}" if group else part)
     parts.sort(key=lambda x: "2407" in x)   # adds last
     return ", then ".join(parts)
 
@@ -175,7 +177,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
                                  plan_label=(risk.get("recommended_name") or rec) if rec in patches else None)
     out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
            "season": season, "search": None}
-    if with_search:
+    if with_search and "variant_groups" not in config:   # the pattern search moves a pooled fleet's lines only
         from tps.L3_levers.patterns import analyze, generate
         from tps.L3_levers.sweep import plan_sweep
         gen = generate(config, budget=90, seed=seed)
@@ -235,6 +237,9 @@ def preset_result(unit_id: str, base: dict, scenario: str, recovery: str, runs: 
         "unit": unit_id, "unit_name": base.get("name", unit_id),
         "scenario": scenario, "scenario_label": SCENARIOS[scenario][0], "scenario_note": SCENARIOS[scenario][1],
         "recovery": recovery, "recovery_label": RECOVERY[recovery][0], "recovery_note": RECOVERY[recovery][1],
+        "variant_groups": [{"name": g.name, "pai": g.scenario.inventory.pai, "required_sorties": g.required_sorties,
+                            "weekly_sorties": sum(g.scenario.schedule[d].daily_sorties for d in sc.rules.flying_days)}
+                           for g in sc.groups] or None,
         "simulation": {
             "runs": runs, "runs_used": m["iterations"], "seed": seed,
             "inputs": {
@@ -346,7 +351,9 @@ def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, in
         examples.mkdir()
         for unit_id, config in units:
             (examples / f"{unit_id}.json").write_text(json.dumps(config, indent=2) + "\n")
-        (examples / "index.json").write_text(json.dumps([{"file": f"{u}.json", "name": c.get("name", u)} for u, c in units], indent=2) + "\n")
+        # The Planner's form edits one pooled fleet, so a config with variant groups isn't offered there yet.
+        (examples / "index.json").write_text(json.dumps([{"file": f"{u}.json", "name": c.get("name", u)} for u, c in units
+                                                         if "variant_groups" not in c], indent=2) + "\n")
         template = ROOT / "configs" / "public" / "history_template.csv"
         if template.exists():
             shutil.copy(template, examples / "history_template.csv")
