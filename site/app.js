@@ -313,6 +313,7 @@ function configToForm(cfg) {
   $("repeat_rate").value = toPct(options.repeat_rate ?? 0);
   $("recur_rate").value = toPct(options.recur_rate ?? 0);
   $("allow_2407_adds").checked = Boolean(options.allow_2407_adds);
+  $("risk_mission").value = (cfg.risk && cfg.risk.mission) || "training";
   buildGrid(cfg, profile.goes_per_day);
   buildFlyWindows(cfg);
   seasonToForm(cfg);
@@ -376,6 +377,11 @@ function formToConfig() {
   cfg.options.allow_2407_adds = $("allow_2407_adds").checked;
   const seasons = seasonFromForm();
   if (seasons) cfg.seasonality = seasons; else delete cfg.seasonality;
+  // [D-6] training is the default, so it isn't written; the unit's own severities stay as given
+  const mission = $("risk_mission").value;
+  cfg.risk = { ...(cfg.risk || {}) };
+  if (mission === "training") delete cfg.risk.mission; else cfg.risk.mission = mission;
+  if (!Object.keys(cfg.risk).length) delete cfg.risk;
 
   cfg.schedule = cfg.schedule || {};
   for (const day of flyingDays(cfg)) {
@@ -881,7 +887,8 @@ async function testFixes(record) {
       if (!result.errors) results.push({ ...combo, record: result });
     }
     const cap = (record.config.rules || {}).spares_available;
-    insight.risk = await main.request("risk", { base: JSON.stringify(record.metrics), changes: changes(results), spares: cap === undefined ? null : cap });
+    insight.risk = await main.request("risk", { base: JSON.stringify(record.metrics), changes: changes(results), spares: cap === undefined ? null : cap,
+      risk: record.config.risk ? JSON.stringify(record.config.risk) : null });
     insight.fixes = results;
     renderFixes(record);
     renderSummary(record);

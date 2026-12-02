@@ -4,7 +4,8 @@ Hazards come from one run's metrics: each is a way a week can fail, with its
 probability measured as the share of simulated weeks [D-1]. That probability is
 placed in a category using the DAFPAM 90-803 percentage bands, read per week [D-2].
 Severity is a judgment the unit makes; the model only suggests one. Probability
-and severity give a risk level on the standard matrix [D-3]. The plan as written
+and severity give a risk level on the standard matrix [D-3]. The suggestion follows what a
+lost sortie costs the mission that week, a routine training week unless the unit says otherwise [D-6]. The plan as written
 gives the initial risk; the recommended change gives the residual risk [D-4].
 The recommendation follows the order units escalate in: the schedule first, then
 spares and maintenance, and 2407 adds last [D-4].
@@ -51,15 +52,65 @@ MATRIX = {
 }
 COLUMNS = "ABCDE"
 
-# [D-1] Suggested severity for each hazard. The unit sets its own.
-DEFAULT_SEVERITY = {
-    "sortie_lost": "III",
-    "under_required": "II",
-    "short_next_monday": "III",
-    "short_aircraft": "III",
-    "over_commit": "III",
-    "backlog": "III",
+# [D-6] Severity follows what a lost sortie costs the mission that week. The joint severity
+# definitions read: I Catastrophic, loss of the ability to accomplish the mission; II Critical,
+# significantly degraded mission capability or unit readiness; III Moderate, degraded mission
+# capability or unit readiness; IV Negligible, little or no adverse impact on mission capability.
+# The unit picks the mission, and can set any hazard's severity itself.
+MISSIONS = {
+    "training": {
+        "name": "Routine training week",
+        "basis": "A missed training sortie is rescheduled, so one lost sortie has little or no adverse impact "
+                 "(IV), and missing the week's requirement degrades readiness without failing a mission (III).",
+        "severity": {"sortie_lost": "IV", "under_required": "III", "short_next_monday": "III",
+                     "short_aircraft": "IV", "over_commit": "III", "backlog": "III"},
+    },
+    "readiness": {
+        "name": "Exercise, inspection or upgrade deadline",
+        "basis": "Sorties count toward a graded event or a deadline, so one lost sortie degrades readiness (III) "
+                 "and missing the week's requirement degrades it significantly (II).",
+        "severity": {"sortie_lost": "III", "under_required": "II", "short_next_monday": "III",
+                     "short_aircraft": "III", "over_commit": "III", "backlog": "III"},
+    },
+    "tasked": {
+        "name": "Tasked mission",
+        "basis": "Each sortie fills a tasking, so one lost sortie significantly degrades the mission (II) "
+                 "and missing the week's requirement means the tasking is not met (I).",
+        "severity": {"sortie_lost": "II", "under_required": "I", "short_next_monday": "II",
+                     "short_aircraft": "II", "over_commit": "III", "backlog": "II"},
+    },
 }
+DEFAULT_MISSION = "training"
+# [D-1] Suggested severity for each hazard: the routine training week's. The unit sets its own.
+DEFAULT_SEVERITY = MISSIONS[DEFAULT_MISSION]["severity"]
+
+
+# [D-6]
+def severity_for(mission: str | None = None, severity: dict[str, str] | None = None) -> dict[str, str]:
+    """Each hazard's severity: the mission's suggestion, with the unit's own choices on top."""
+    out = dict(MISSIONS[mission or DEFAULT_MISSION]["severity"])
+    out.update({k: v for k, v in (severity or {}).items() if k in out and v in SEVERITY})
+    return out
+
+
+def validate_risk(block: Any) -> list[str]:
+    """Problems in a config's optional "risk" block: {"mission": ..., "severity": {hazard: "I".."IV"}}."""
+    if block is None:
+        return []
+    if not isinstance(block, dict) or set(block) - {"mission", "severity"}:
+        return ['risk may hold only "mission" and "severity"']
+    errors = []
+    if block.get("mission") is not None and block["mission"] not in MISSIONS:
+        errors.append(f"risk.mission must be one of {', '.join(MISSIONS)}")
+    sev = block.get("severity")
+    if sev is not None:
+        if not isinstance(sev, dict):
+            errors.append("risk.severity must map hazards to I, II, III or IV")
+        else:
+            errors += [f"Unknown hazard: risk.severity.{k}" for k in sev if k not in DEFAULT_SEVERITY]
+            errors += [f"risk.severity.{k} must be I, II, III or IV" for k, v in sev.items()
+                       if k in DEFAULT_SEVERITY and v not in SEVERITY]
+    return errors
 
 
 # [D-2]
@@ -103,7 +154,7 @@ def hazards(metrics: dict[str, Any]) -> list[dict[str, Any]]:
 def _assess(metrics: dict[str, Any], severity: dict[str, str]) -> dict[str, Any]:
     out = {}
     for h in hazards(metrics):
-        sev = severity.get(h["id"], DEFAULT_SEVERITY[h["id"]])
+        sev = severity[h["id"]]
         cat = probability_category(h["share"])
         out[h["id"]] = {**h, "severity": sev, "category": cat, "level": risk_level(sev, cat),
                         "year": exposure(h["share"])}
@@ -154,14 +205,18 @@ def recommend(rows: list[dict[str, Any]], bar: float = BAR, spares_available: in
 
 # [D-4]
 def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[str, str] | None = None,
-           min_gain: float = 1.0, bar: float = BAR, spares_available: int | None = None) -> dict[str, Any]:
+           min_gain: float = 1.0, bar: float = BAR, spares_available: int | None = None,
+           mission: str | None = None) -> dict[str, Any]:
     """Initial risk (the plan), each change's risk, and residual risk under the recommended change.
 
     base: the plan's metrics. changes: [{"label", "metrics", "cost"?, "group"?, "escalation"?}], where
     group is the paired-seed verdict (L-4) when known, otherwise a gain of at least min_gain points
     counts as helping. The recommended change follows the escalation order (see recommend).
+    mission and severity set each hazard's severity [D-6]; they never change the recommendation.
     """
-    severity = severity or {}
+    mission = mission or DEFAULT_MISSION
+    unit = {k: v for k, v in (severity or {}).items() if k in DEFAULT_SEVERITY and v in SEVERITY}
+    severity = severity_for(mission, unit)
     initial = _assess(base, severity)
     p0 = base["probability_success"]
     rows = []
@@ -182,6 +237,7 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
     for k in keys:
         h = initial[k]
         row = {"id": k, "label": h["label"], "severity": h["severity"], "severity_name": SEVERITY[h["severity"]],
+               "severity_set_by": "unit" if k in unit else "mission",
                "initial": {f: h[f] for f in ("share", "category", "level", "year")}}
         if rec:
             r = rec["hazards"].get(k) or {"share": 0.0, "category": "E", "level": risk_level(h["severity"], "E"), "year": 0.0}
@@ -199,4 +255,8 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
         "hazards": table,
         "changes": rows,
         "weeks_a_year": WEEKS_A_YEAR,
+        "mission": mission,
+        "mission_name": MISSIONS[mission]["name"],
+        "severity_basis": MISSIONS[mission]["basis"],
+        "missions": {k: v["name"] for k, v in MISSIONS.items()},
     }

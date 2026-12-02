@@ -256,6 +256,14 @@
         <p id="spares-available-note" class="note">The most spares the unit can generate on a flying day, whole aircraft, 0 if none. A small fleet often can't add spares; changes then won't go past this, and 2407 adds become the cover. Leave blank for no limit.</p>
         <p id="spare-note" class="note" aria-live="polite"></p>
         <label class="check"><input id="allow_2407_adds" type="checkbox"> Allow 2407 adds (unplanned aircraft cover losses)</label>
+        <label class="field">What a lost sortie costs this week
+          <select id="risk_mission" aria-describedby="risk-mission-note">
+            <option value="training">Routine training week</option>
+            <option value="readiness">Exercise, inspection or upgrade deadline</option>
+            <option value="tasked">Tasked mission</option>
+          </select>
+        </label>
+        <p id="risk-mission-note" class="note">Sets the suggested severity on the risk matrix. Training: a lost sortie is rescheduled, so missing the week's requirement is Moderate. Exercise or deadline: Critical. Tasked: Catastrophic, because the tasking is not met. A unit can set any hazard's own severity in the config's "risk" block.</p>
         <div class="run-bar">
         <label class="field">Weeks to simulate
           <select id="iterations">

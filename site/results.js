@@ -425,6 +425,19 @@
         })]));
   }
 
+  // [D-6] Which mission the severities assume, and why, so a reviewer can disagree with the right thing.
+  function severityNote(r) {
+    if (!r.mission_name) return null;
+    return h("p", { class: "rx-small rx-sev-note" }, h("b", { text: `Severity assumes: ${r.mission_name}. ` }), `${r.severity_basis} `,
+      h("span", { class: "rx-muted", text: "Severity is the unit's call: change the week type in the planner (step 4), or set a hazard's own severity in the config." }));
+  }
+  // [D-5] exposure over a year says something only about a rare hazard
+  const rare = (x) => x.share < 0.01;
+  function yearText(hz, rec) {
+    const one = (x) => (rare(x) ? pct(x.year) : "—");
+    return rec ? (rare(hz.initial) || rare(hz.residual) ? `${one(hz.initial)} → ${one(hz.residual)}` : "—") : one(hz.initial);
+  }
+
   function riskSection(p) {
     const r = p.insights.risk;
     if (!r) return null;
@@ -442,16 +455,17 @@
         h("span", { class: "rx-muted", text: rec ? `with ${recName}, the recommended change. ${r.recommended_reason || ""} Risk is shown to inform; changes are listed by gain.` : "No tested change helps by a point or more, so there is no residual column." })),
       h("div", { class: "rx-risk-grid" },
         h("div", {}, matrix(r),
-          h("p", { class: "rx-small rx-muted", text: "○ today · ● with the change. Columns: probability, the share of simulated weeks (DAFPAM 90-803 bands): A Frequent, above 10%; B Likely, above 1%; C Occasional, above 0.1%; D Seldom, above 0.0001%; E Unlikely. Severity is a suggestion; the unit sets it." })),
+          h("p", { class: "rx-small rx-muted", text: "○ today · ● with the change. Columns: probability, the share of simulated weeks (DAFPAM 90-803 bands): A Frequent, above 10%; B Likely, above 1%; C Occasional, above 0.1%; D Seldom, above 0.0001%; E Unlikely." }),
+          severityNote(r)),
         h("div", { class: "table-wrap" }, h("table", { class: "data-table rx-risk-table stack-table" },
           h("thead", {}, h("tr", {}, h("th", { text: "#" }), h("th", { text: "Hazard, per week" }), h("th", { text: "Today" }), rec ? h("th", { text: "With the change" }) : null, h("th", { text: "In a year" }))),
           h("tbody", {}, r.hazards.map((hz, i) => h("tr", {},
             h("td", { "data-label": "#", text: String(i + 1) }),
-            h("td", { "data-label": "Hazard" }, h("span", {}, hz.label, h("span", { class: "rx-small rx-muted", text: ` · ${hz.severity_name}` }))),
+            h("td", { "data-label": "Hazard" }, h("span", {}, hz.label, h("span", { class: "rx-small rx-muted", text: ` · ${hz.severity_name}${hz.severity_set_by === "unit" ? ", set by the unit" : ""}` }))),
             h("td", { class: "num", "data-label": "Today" }, h("span", {}, `${share(hz.initial.share)} `, badge(hz.initial.level), ` ${hz.initial.category}`)),
             rec ? h("td", { class: "num", "data-label": "With the change" }, h("span", {}, `${share(hz.residual.share)} `, badge(hz.residual.level), ` ${hz.residual.category}`)) : null,
-            h("td", { class: "num", "data-label": "In a year", text: rec ? `${pct(hz.initial.year)} → ${pct(hz.residual.year)}` : pct(hz.initial.year) }))))))),
-      h("p", { class: "rx-small rx-muted", text: `"In a year": the chance it happens at least once in ${r.weeks_a_year} weeks. Matrix: the standard joint risk assessment matrix in DAFI 90-802; check it against your MAJCOM or wing supplement.` }));
+            h("td", { class: "num", "data-label": "In a year", text: yearText(hz, rec) }))))))),
+      h("p", { class: "rx-small rx-muted", text: `"In a year": the chance it happens at least once in ${r.weeks_a_year} weeks, shown only for hazards rarer than 1 week in 100; a more common one happens most years anyway. Matrix: the standard joint risk assessment matrix in DAFI 90-802; check it against your MAJCOM or wing supplement.` }));
   }
 
   // How often a change leans on 2407 adds, from its own run.
@@ -554,7 +568,7 @@
         r ? h("div", {},
           h("h3", { text: rec ? "Risk, today ○ to with the change ●" : "Risk today" }),
           matrix(r, true),
-          h("div", { class: "brief-small", text: "Columns: probability per week (A above 10%, B 1–10%, C 0.1–1%, D under 0.1%). Rows: severity, set by the unit." }),
+          h("div", { class: "brief-small", text: `Columns: probability per week (A above 10%, B 1–10%, C 0.1–1%, D under 0.1%). Rows: severity${r.mission_name ? ` (${r.mission_name}). ${r.severity_basis}` : ", set by the unit."}${r.hazards.some((hz) => hz.severity_set_by === "unit") ? " Some severities were set by the unit." : ""}` }),
           h("table", { class: "brief-table" }, h("tbody", {}, r.hazards.map((hz, i) => h("tr", {},
             h("td", {}, h("span", { class: "rx-pin rx-pin--i", text: String(i + 1) })),
             h("td", { text: hz.label }),
