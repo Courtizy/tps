@@ -57,6 +57,7 @@ def _entry(base: dict[str, Any], month: str) -> dict[str, Any]:
     return ((base.get("seasonality") or {}).get("months") or {}).get(month, {})
 
 
+SCREEN_RUNS = 250   # weeks each candidate change is screened at before the pick is rerun in full
 MIN_GAIN = 0.01   # a stacked change must add at least a point
 ESCALATION = {"schedule": 0, "maintenance": 1, "adds": 2}
 
@@ -91,7 +92,7 @@ def _candidates(config: dict[str, Any], metrics: dict[str, Any]) -> list[dict[st
 
 
 def _cheapest(config: dict[str, Any], metrics: dict[str, Any], runs: int, seed: int, bar: float,
-              max_steps: int = 4) -> dict[str, Any]:
+              max_steps: int = 3) -> dict[str, Any]:
     """The change that clears the bar this month, cheapest first in escalation order [R-8].
 
     Every change Results tests, plus a lighter start to the week, is screened on the month's
@@ -100,7 +101,7 @@ def _cheapest(config: dict[str, Any], metrics: dict[str, Any], runs: int, seed: 
     stacked greedily, the one that helps most each time, up to max_steps. The pick is rerun at the
     full run count; when nothing clears, the best stack tried is returned with cleared False.
     """
-    screen = min(runs, 500)
+    screen = min(runs, SCREEN_RUNS)
     tried = 0
 
     def screen_all(cfg: dict[str, Any], m: dict[str, Any]) -> list[tuple[dict[str, Any], float]]:

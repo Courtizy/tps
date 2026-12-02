@@ -254,7 +254,7 @@
     return { wide: true, name: "Through the year", q: "Which months need more, what would fix them, and why?",
       note,
       body: [legend([["s1", "each month, with its 95% range"], ["ink", "the base week"], ["bar", `${pct(bar, 0)} bar`, true]]), fig, rows,
-        h("p", { class: "rx-small", text: `Every month is judged ${A.plan && A.plan !== "As planned" ? `with Results' recommended change (${A.plan})` : "with the plan as written"}, on the same ${A.runs.toLocaleString("en-US")} simulated weeks (seed ${A.seed}). Changes are the ones Results tests plus a lighter start to the week, screened at up to 500 weeks, cheapest first: schedule, then maintenance, then 2407 adds. Driver effects are one at a time and need not add up.` })],
+        h("p", { class: "rx-small", text: `Every month is judged ${A.plan && A.plan !== "As planned" ? `with Results' recommended change (${A.plan})` : "with the plan as written"}, on the same ${A.runs.toLocaleString("en-US")} simulated weeks (seed ${A.seed}). Changes are the ones Results tests plus a lighter start to the week, screened at up to 250 weeks, cheapest first: schedule, then maintenance, then 2407 adds. Driver effects are one at a time and need not add up.` })],
       dl: downloads("tps_through_the_year", () => [["month", "success", "ci95_low", "ci95_high", "vs_base_week", "drivers", "to_clear_bar", "success_with_it", "clears_bar", "note"],
         ...S.map((r) => [r.month, r.success, r.ci95[0], r.ci95[1], r.vs_base, r.drivers.map((d) => `${d.driver}:${d.effect.toFixed(3)}`).join(" "), r.fix ? r.fix.label : "", r.fix ? r.fix.success : "", r.fix ? r.fix.cleared : "", r.note || ""])], () => fig.svg) };
   }

@@ -2,6 +2,9 @@
 
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
+## [0.23.1] - 2026-12-02
+- **The site builds inside its time limit again.** Through the year (0.22.0) ran on every published example and pushed the deploy past its 30-minute limit, so 0.22.0 and 0.23.0 never reached the live site. The seasons now run on the baseline week of each unit only; on the surge and short-staffed what-ifs the drawer has no Through the year tab, since those weeks would stack on each month's own surge and slow fixes. [R-8]
+
 ## [0.23.0] - 2026-12-02
 - **The decision brief is built for sign-off on a turn pattern.** It now leads with the pattern itself: today's week and the proposed one side by side, day by day, with sorties by go, spares, jets committed and how often each day misses, and what the plan changes shaded. Below it, each gap as written sits beside how the plan closes it and the result (on the 2-Go Unit: Mon–Fri 1st go misses in 12.5–27.7% of weeks from ground aborts with no spare, closed by 1 spare a day to under 0.3%; 2407 adds, pre-coordinated, cover what spares can't in 12% of weeks). Then what is left, why this plan in plain words, what it costs, the risk matrix before and after, and how sure. The Option A/B/C boxes and the odds chart are gone. Still one Letter page.
 - **The next-Monday hazard names both targets.** A change that commits one more jet a day raises next Monday's target, and its share was shown under the old target ("fewer than 5 ready: 2.5% → 9.9%" when the 9.9% was short of 6). The row now reads "Too few aircraft ready next Monday (5 as written, 6 with the change)".
