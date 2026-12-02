@@ -39,7 +39,7 @@ jobs:
   build:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60   # the export runs every public example, its searches and seasons (~28 min in CI as of 0.23)
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
