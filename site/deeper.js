@@ -562,35 +562,90 @@
       dl: downloads("tps_patterns", () => [["label", "family", "weekly_sorties", "success", "is_current", "totals"], ...P.map((r) => [r.label, r.family, r.weekly_sorties, r.p, r.is_current ? 1 : 0, r.totals.join("-")])], () => fig.svg) };
   }
 
-  // All the numbers: every measure the run recorded, in plain words, as tables and one CSV.
+  // All the numbers: every measure the run recorded, in plain words. The answer leads; spreads fold into one
+  // percentile table; counts show their share with a thin bar. The CSV keeps one row per measure.
   function numbers(p) {
     const m = p.record.metrics, rows = [];
-    const add = (group, label, value, fmt) => rows.push([group, label, value, fmt ? fmt(value) : String(value)]);
+    const add = (group, label, value) => rows.push([group, label, value]);
     const n = (v, d = 2) => (Number.isInteger(v) ? v.toLocaleString("en-US") : Number(v).toFixed(d));
     const REQ = { full_schedule: "Every planned sortie flies", meets_required_sorties: `At least ${m.plan.required_sorties} sorties in the week`, every_day_flown: "Every day flies its schedule",
       aircraft_ready_every_day: "Enough aircraft for each day's lines and spares", plan_within_commit: "Each day within commit", next_monday_recovery: "Enough aircraft ready next Monday", backlog_within_limit: "Repair backlog within its limit" };
-    add("The answer", "Weeks that meet every requirement", m.probability_success, pct);
-    add("The answer", "95% range, low", m.ci95_low, pct); add("The answer", "95% range, high", m.ci95_high, pct);
-    add("The answer", "Weeks simulated", m.iterations, n);
-    for (const [k, v] of Object.entries(m.components || {})) add("Each requirement, share of weeks met", REQ[k] || k, v, pct);
-    const DIST = { sorties_flown: "Sorties flown a week", next_monday_ready: "Aircraft ready next Monday", repair_backlog: "Repair backlog at week's end" };
-    for (const [k, d] of Object.entries(m.distributions || {})) for (const s of ["mean", "p10", "p50", "p90", "min", "max"]) if (d[s] !== undefined)
-      add("Across the weeks", `${DIST[k] || k}, ${s === "p50" ? "median" : s === "p10" ? "10th percentile" : s === "p90" ? "90th percentile" : s}`, d[s], (v) => n(v, s === "mean" ? 2 : 0));
+    const MODE = { "Daily Schedule Miss": "A day missed its schedule", "Full Schedule Not Flown": "Not every planned sortie flew", "Sortie Shortfall": `Under ${m.plan.required_sorties} sorties for the week`,
+      "Aircraft Availability": "Too few aircraft for a day's lines and spares", "TTP Commit": "A day planned above commit", "Recovery": "Too few aircraft ready next Monday", "Repair Backlog": "Repair backlog over its limit" };
     const CAUSE = { lost_abort_uncovered: "Ground abort with no spare left", lost_turn_short: "Not fixed in time for a later go", lost_first_go_short: "Not ready for the first go" };
+    const DIST = { sorties_flown: "Sorties flown", next_monday_ready: "Aircraft ready next Monday", repair_backlog: "Repair backlog at week's end" };
+    const SHORT = { sorties_flown: "Sorties flown", next_monday_ready: "Ready next Monday", repair_backlog: "Repair backlog" };
+    const STATS = [["min", "Min"], ["p10", "10th"], ["p50", "Median"], ["mean", "Mean"], ["p90", "90th"], ["max", "Max"]];
+    const share = (v) => (v > 0 && v < 0.005 ? "<1%" : pct(v, 0));
+    const STAT_WORD = { min: "min", p10: "10th percentile", p50: "median", mean: "mean", p90: "90th percentile", max: "max" };
+
+    // Small builders: a group card, a row with an optional share bar, a plain key-value row.
+    const group = (title, sub, ...kids) => h("section", { class: "dd-nums__g" }, h("h4", { class: "dd-nums__h" }, title, sub ? h("span", { class: "dd-nums__sub", text: ` · ${sub}` }) : null), ...kids);
+    const barRow = (label, value, share, opts = {}) => h("div", { class: `dd-nums__r${opts.flag ? " is-flag" : ""}` },
+      h("span", { class: "dd-nums__l" }, label, opts.flag ? h("span", { class: "dd-nums__tag", text: opts.flag }) : null),
+      h("span", { class: "dd-nums__v num", text: value }),
+      share === null ? null : h("span", { class: "dd-nums__bar", "aria-hidden": "true" }, h("i", { style: `width:${Math.max(0, Math.min(1, share)) * 100}%` })));
+
+    // 1. The answer, as one line.
+    add("The answer", "Weeks that meet every requirement", m.probability_success);
+    add("The answer", "95% range, low", m.ci95_low); add("The answer", "95% range, high", m.ci95_high);
+    add("The answer", "Weeks simulated", m.iterations);
+    const head = h("div", { class: "dd-nums__ans" },
+      h("span", { class: "dd-nums__big num", text: pct(m.probability_success) }),
+      h("span", {}, h("span", { class: "dd-nums__ans-t", text: "of weeks meet every requirement" }),
+        h("span", { class: "rx-small dd-nums__ans-s", text: `95% range ${pct(m.ci95_low)} to ${pct(m.ci95_high)} · ${n(m.iterations)} weeks simulated` })));
+
+    // 2. Each requirement, weakest first; the weakest one is what holds the answer down.
+    const comps = Object.entries(m.components || {}).sort((a, b) => a[1] - b[1]);
+    for (const [k, v] of Object.entries(m.components || {})) add("Each requirement, share of weeks met", REQ[k] || k, v);
+    const reqs = comps.length ? group("Each requirement", "share of weeks met, weakest first",
+      comps.map(([k, v], i) => barRow(REQ[k] || k, pct(v), v, { flag: i === 0 && v < 1 ? "weakest" : null }))) : null;
+
+    // 3. Spreads across the weeks: one row per measure, one column per statistic.
+    const dists = Object.entries(m.distributions || {});
+    for (const [k, d] of dists) for (const [s] of [["mean"], ["p10"], ["p50"], ["p90"], ["min"], ["max"]]) if (d[s] !== undefined) add("Across the weeks", `${DIST[k] || k}, ${STAT_WORD[s]}`, d[s]);
+    const spread = dists.length ? group("Across the weeks", "per week, from the lowest to the highest week",
+      h("div", { class: "table-wrap" }, h("table", { class: "data-table dd-nums__t" },
+        h("thead", {}, h("tr", {}, h("th", { text: "" }), STATS.map(([, t]) => h("th", { scope: "col", text: t })))),
+        h("tbody", {}, dists.map(([k, d]) => h("tr", {}, h("th", { scope: "row", title: DIST[k] || k, text: SHORT[k] || DIST[k] || k }),
+          STATS.map(([s]) => h("td", { class: `num${s === "p50" ? " is-mid" : ""}`, text: d[s] === undefined ? "—" : n(d[s], s === "mean" ? 1 : 0) })))))))) : null;
+
+    // 4. Lost sorties by cause, as shares of all lost sorties.
     const all = (m.causes || {}).all_weeks;
-    if (all) { add("Lost sorties", "Lost sorties in all weeks", all.lost_sorties, n);
-      for (const [k, v] of Object.entries(all.counts || {})) add("Lost sorties", `${CAUSE[k] || k}`, v, (x) => `${n(x)} (${pct(all.shares[k])})`); }
-    for (const [k, v] of Object.entries((m.failures || {}).failure_mode_counts || {})) add("How failed weeks fail (a week can fail several ways)", k, v, n);
-    for (const [k, v] of Object.entries((m.failures || {}).first_failure_day_counts || {})) add("Day each failed week first fails", DAY[k] || k, v, n);
+    let lost = null;
+    if (all) {
+      add("Lost sorties", "Lost sorties in all weeks", all.lost_sorties);
+      const cs = Object.entries(all.counts || {}).sort((a, b) => b[1] - a[1]);
+      for (const [k, v] of cs) add("Lost sorties", CAUSE[k] || k, v);
+      lost = group("Lost sorties", `${n(all.lost_sorties)} in all, ${n(all.lost_sorties / m.iterations, 2)} a week`,
+        cs.map(([k, v]) => barRow(CAUSE[k] || k, `${n(v)} · ${share(all.shares[k])}`, all.shares[k])));
+    }
+
+    // 5. How failed weeks fail, and the day they first fail, as shares of failed weeks.
+    const fw = (m.failures || {}).failed_weeks || 0;
+    const modes = Object.entries((m.failures || {}).failure_mode_counts || {}).sort((a, b) => b[1] - a[1]);
+    for (const [k, v] of modes) add("How failed weeks fail (a week can fail several ways)", MODE[k] || k, v);
+    const how = modes.length ? group("How failed weeks fail", `${n(fw)} failed weeks; one can fail several ways`,
+      modes.map(([k, v]) => barRow(MODE[k] || k, `${n(v)} · ${fw ? share(v / fw) : "—"}`, fw ? v / fw : null))) : null;
+    const days = Object.entries((m.failures || {}).first_failure_day_counts || {});
+    for (const [k, v] of days) add("Day each failed week first fails", DAY[k] || k, v);
+    const peak = days.reduce((a, d) => (d[1] > a[1] ? d : a), ["", -1])[0];
+    const when = days.length ? group("Day a failed week first fails", "share of failed weeks",
+      days.map(([k, v]) => barRow(DAY[k] || (k === "Next Mon" ? "Next Monday" : k), `${n(v)} · ${fw ? share(v / fw) : "—"}`, fw ? v / fw : null, { flag: k === peak ? "most" : null }))) : null;
+
+    // 6. Spares, adds and repairs: plain values.
     const REP = { mean_2407_adds_per_week: ["2407 adds a week", 2], share_weeks_with_2407_adds: ["Weeks with a 2407 add", "%"], mean_spare_sorties_per_week: ["Spares flown a week", 2],
       share_weeks_with_spare_flown: ["Weeks with a spare flown", "%"], mean_days_over_commit_in_practice: ["Days over commit a week, in practice", 2], first_go_need: ["Aircraft the first go needs", 0],
       share_next_monday_below_first_go: ["Weeks next Monday is below the first go", "%"], mean_repeat_recur_breaks_per_week: ["Repeat or recurring breaks a week", 2], mean_new_beyond_24hr_per_week: ["Fixes still open after 24 h, a week", 2] };
-    for (const [k, v] of Object.entries(m.reported || {})) { const [label, d] = REP[k] || [k, 2]; add("Spares, adds and repairs", label, v, d === "%" ? pct : (x) => n(x, d)); }
-    const groups = [...new Set(rows.map((r) => r[0]))];
-    const box = h("div", { class: "dd-nums" }, groups.map((g) => h("div", { class: "dd-nums__g" }, h("strong", { class: "rx-small", text: g }),
-      h("table", { class: "data-table" }, h("tbody", {}, rows.filter((r) => r[0] === g).map((r) => h("tr", {}, h("td", { text: r[1] }), h("td", { class: "num", text: r[3] }))))))));
-    return { wide: true, name: "All the numbers", q: "Every measure this run recorded.", note: `Seed ${p.record.seed}, ${m.iterations.toLocaleString("en-US")} weeks, model ${p.record.model_version}. The same numbers are in the JSON download.`,
-      body: [box], dl: downloads("tps_all_the_numbers", () => [["group", "measure", "value"], ...rows.map((r) => [r[0], r[1], r[2]])], null) };
+    const rep = Object.entries(m.reported || {});
+    for (const [k, v] of rep) add("Spares, adds and repairs", (REP[k] || [k])[0], v);
+    const spares = rep.length ? group("Spares, adds and repairs", null,
+      rep.map(([k, v]) => { const [label, d] = REP[k] || [k, 2]; return barRow(label, d === "%" ? pct(v) : n(v, d), null); })) : null;
+
+    const box = h("div", { class: "dd-nums" }, head,
+      h("div", { class: "dd-nums__cols" }, h("div", { class: "dd-nums__col" }, reqs, spread, spares), h("div", { class: "dd-nums__col" }, lost, how, when)));
+    return { wide: true, name: "All the numbers", q: "Every measure this run recorded.", note: `Seed ${p.record.seed}, ${m.iterations.toLocaleString("en-US")} weeks, model ${p.record.model_version}. The same numbers are in the CSV and the JSON download.`,
+      body: [box], dl: downloads("tps_all_the_numbers", () => [["group", "measure", "value"], ...rows], null) };
   }
 
   function exportsTool(p) {
