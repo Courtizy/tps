@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from tps import run_plan  # noqa: E402
 from tps.L0_inputs.presets import RECOVERY, SCENARIOS, scenario_config  # noqa: E402
+from tps.L0_inputs.rules import RISK_BANDS  # noqa: E402
 from tps.L0_inputs.schemas import load_scenario, validate_config  # noqa: E402
 from tps.version import __version__  # noqa: E402
 
@@ -315,6 +316,7 @@ def export(configs: list[Path], out: Path, runs: int, seed: int, commit: str, in
     index = {"units": [{"id": u, "name": c.get("name", u)} for u, c in units],
              "scenarios": [{"id": k, "label": v[0], "note": v[1]} for k, v in SCENARIOS.items()],
              "recovery": [{"id": k, "label": v[0], "note": v[1]} for k, v in RECOVERY.items()],
+             "risk_bands": [{"floor": floor, "name": name} for floor, name in RISK_BANDS],
              "default": None, "presets": [], **stamp}
     tasks = []
     for unit_id, config in units:

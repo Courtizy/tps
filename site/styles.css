@@ -1044,6 +1044,7 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .dd-fig svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .dd-fig text { font: 12px var(--font-sans); fill: var(--ink-secondary); }
 .dd-fig text.dd-lab { fill: var(--ink); font-weight: 600; }
+.dd-fig text.dd-band { font-size: 11px; fill: var(--ink-secondary); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
 .dd-fig text.dd-cell { font: 600 11px var(--font-mono); fill: var(--ink); }
 .dd-fig text.dd-cell.is-dark { fill: #fff; }
 .dd-fig [data-tip] { cursor: pointer; outline: none; }

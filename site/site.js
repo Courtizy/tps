@@ -235,7 +235,9 @@
             ["Maintenance event rates", `MC ${pct(inp.mc_rate)}, break ${pct(inp.break_rate)}, abort ${pct(inp.ground_abort_rate)}`, "Synthetic", "Synthetic"],
             ["Planning constraints", `Commit ${pct(inp.commit_rate)}, spares ${pct(inp.spare_rate)}`, "Synthetic", "Synthetic"],
             ["Fix windows", inp.fix_windows.map((w) => w.hours).join(" · ") + " h", "Model setting", "Set"],
-          ].map((r) => h("tr", {}, r.map((c, i) => h("td", { text: c, "data-label": ["Input", "Value", "Source", "Status"][i] })))))) ),
+            state.index.risk_bands ? ["Success targets", state.index.risk_bands.map((b, i, all) => (b.floor > 0 ? `${b.name} ${pct(b.floor)}+` : `${b.name} below ${pct(all[i - 1].floor)}`)).join(", "),
+              "Set targets carried over from the original TPS; not a published Air Force standard", "Set"] : null,
+          ].filter(Boolean).map((r) => h("tr", {}, r.map((c, i) => h("td", { text: c, "data-label": ["Input", "Value", "Source", "Status"][i] })))))) ),
         h("p", { class: "note", text: "Values tied to policy appear here only after the public-release review." })]],
       ["model", "The model", [
         h("ol", { class: "steps" },

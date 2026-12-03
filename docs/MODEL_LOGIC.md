@@ -361,8 +361,8 @@ If the requirement isn't entered, the chosen basis (SUTE by default) sets it. Re
 **Test:** `test_sute_math_and_derived_requirement`, `test_both_home_requirements`.
 
 ### M-8: Risk labels
-**Source:** Unit convention (risk bands carried over from the original TPS) and model choice (day-risk shading).
-**Rule:** Overall success is labeled Green (85% or more), Yellow (70% or more), Orange (55% or more), or Red. The day-risk strip shades each day by its chance of missing its plan: under 2% low, 2–10% watch, 10% or more high. The weakest day is the flying day most likely to miss its plan.
+**Source:** Model choice. The four bands are set success targets carried over from the original TPS, not a published Air Force standard or a cited study; 85% (Green) is the bar the pages judge a plan against. Day-risk shading is also a model choice.
+**Rule:** Overall success is labeled Green (85% or more), Yellow (70% or more), Orange (55% or more), or Red. The pattern explorer shades the same four bands behind its dots. The day-risk strip shades each day by its chance of missing its plan: under 2% low, 2–10% watch, 10% or more high. The weakest day is the flying day most likely to miss its plan.
 **Code:** `L0_inputs/rules.py` → `risk_band`; `L2_metrics/metrics.py` → `_weakest_day`.
 **Test:** `test_risk_bands`.
 
