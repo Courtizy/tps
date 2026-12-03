@@ -3,7 +3,7 @@
 All notable changes to Turn Pattern Sustainability. Versions follow semantic versioning; dates are when each version was built.
 
 ## [Unreleased]
-- **All the numbers reads top-down.** The answer leads as one line (share of weeks that meet every requirement, its 95% range and the weeks simulated). Requirements are sorted weakest first with a share bar, and the weakest is tagged. The 18 spread rows fold into one table (min, 10th, median, mean, 90th, max per measure). Lost sorties, how failed weeks fail and the first-fail day show each count with its share and a bar, and the failure codes read in plain words. The CSV still has one row per measure, now with raw values. Display only; no model numbers change.
+- **All the numbers reads top-down.** The answer leads as one line (share of weeks that meet every requirement, its 95% range and the weeks simulated). Requirements are sorted weakest first with a share bar, and the weakest is tagged. The 18 spread rows fold into one table (min, 10th, median, mean, 90th, max per measure). Lost sorties, how failed weeks fail and the first-fail day show each count with its share and a bar, and the failure codes read in plain words. The CSV still has one row per measure with its raw value; failure modes now use the same plain words. Display only; no model numbers change.
 
 ## [0.23.1] - 2026-12-02
 - **The site builds inside its time limit again.** Through the year (0.22.0) ran on every published example and pushed the deploy past its 30-minute limit, so 0.22.0 and 0.23.0 never reached the live site. The seasons now run on the baseline week of each unit only; on the surge and short-staffed what-ifs the drawer has no Through the year tab, since those weeks would stack on each month's own surge and slow fixes. [R-8]
