@@ -1124,9 +1124,34 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 @media (max-width: 760px) { .dd-pat { grid-template-columns: minmax(0, 1fr); } }
 .dd-wk__t { flex: 1; width: 100%; display: flex; align-items: flex-end; min-height: 0; }
 /* all the numbers */
-.dd-nums { columns: 2 22rem; column-gap: 1.5rem; }
-.dd-nums__g { break-inside: avoid; margin-bottom: 1rem; }
-.dd-nums__g .data-table td:first-child { white-space: normal; }
+/* All the numbers: answer line, then two columns of grouped rows with share bars. */
+.dd-nums { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.dd-nums__ans { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-left: 4px solid var(--series-1); border-radius: var(--radius-inner, 8px); }
+.dd-nums__big { font-size: 2rem; line-height: 1; color: var(--ink); }
+.dd-nums__ans > span:last-child { display: flex; flex-direction: column; gap: 0.15rem; }
+.dd-nums__ans-t { font-weight: 600; }
+.dd-nums__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 2rem; align-items: start; }
+.dd-nums__col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; min-width: 0; }
+.dd-nums__h { margin: 0 0 0.35rem; font-size: 0.92rem; }
+.dd-nums__sub { font-weight: 400; font-size: 0.82rem; color: var(--ink-secondary); }
+.dd-nums__r { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 3px; align-items: baseline; padding: 0.4rem 0; border-bottom: 1px solid var(--rule, var(--line)); font-size: 0.9rem; }
+.dd-nums__v { white-space: nowrap; }
+.dd-nums__bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--line) 70%, transparent); overflow: hidden; }
+.dd-nums__bar i { display: block; height: 100%; background: var(--series-1); border-radius: 2px; }
+.dd-nums__r.is-flag .dd-nums__l { font-weight: 600; }
+.dd-nums__tag { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.72rem; font-weight: 400; color: var(--ink-secondary); white-space: nowrap; }
+.dd-nums__t { font-size: 0.88rem; }
+.dd-nums__t th[scope="row"] { font-weight: 400; text-align: left; white-space: normal; min-width: 7rem; }
+.dd-nums__t thead th { font-size: 0.78rem; }
+.dd-nums__t td.is-mid { background: color-mix(in srgb, var(--series-1) 10%, transparent); }
+@media (max-width: 760px) {
+  .dd-nums__cols { grid-template-columns: minmax(0, 1fr); }
+  .dd-nums__t { font-size: 0.8rem; }
+  .dd-nums__t th, .dd-nums__t td { padding: 0.35rem 0.2rem; }
+  .dd-nums__t th[scope="row"] { min-width: 0; }
+  .dd-nums__t tr > :first-child { padding-left: 0; }
+  .dd-nums__t tr > :last-child { padding-right: 0; }
+}
 /* The older full result view stays in the DOM for the code that fills it, but the drawers replace it. */
 .legacy-view { display: none !important; }
 /* Through the year: the seasonality analysis [R-8] */
