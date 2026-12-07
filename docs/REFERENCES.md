@@ -49,6 +49,39 @@ Discrete-event simulation of fighter aircraft maintenance, built as a stand-alon
 **Mattila, V., and K. Virtanen (2014).** "Maintenance Scheduling of a Fleet of Fighter Aircraft through Multi-Objective Simulation-Optimization." *Simulation* 90(9): 1023–1040.
 Combines fighter fleet simulation with a search for schedules that are best across several objectives at once, then helps a decision-maker choose among them. *TPS:* precedent for the pattern search (P-1 to P-6) and for a planned efficient frontier that trades sorties, success, and resources.
 
+### Related sortie-generation and readiness models
+
+Found in a 2026-12-01 review of public DoD and related work (RAND, AFIT, NPS, CNA, LMI). None of them tests a specific weekly turn pattern with spares, 2407 adds and weekend fix coverage; they work over months to years or in a wartime surge.
+
+**Emerson, D. E. (1982).** *An Introduction to the TSAR Simulation Program.* RAND R-2584. https://www.rand.org/pubs/reports/R2584.html
+Wartime airbase sortie generation with manpower, parts, shelters and runways. *TPS:* the wartime counterpart; TPS is the peacetime weekly schedule.
+
+**Faas, P. D. (2003).** *Simulation of Autonomic Logistics System (ALS) Sortie Generation.* AFIT thesis AFIT/GOR/ENS/03-07. https://scholar.afit.edu/etd/4304
+F-16 sortie generation over five years, with MC rate compared against one wing's figures. *TPS:* shares the flying scheduling effectiveness outcome; TPS goes down to each day and go.
+
+**Sevimli, A. (2016).** *Sortie Generation Simulation of a Fighter Squadron.* AFIT thesis AFIT-ENS-MS-16-M-127. https://scholar.afit.edu/etd/378
+Models pilots by qualification as the binding constraint. *TPS:* aircrew is out of scope (Method, Limits).
+
+**Bingol, G. (2016).** *Simulation of Aircraft Sortie Generation under an Autonomic Logistics System.* AFIT thesis AFIT-ENS-MS-16-D-052. https://scholar.afit.edu/etd/498
+F-35A sortie generation with designed experiments. *TPS:* designed-experiment practice for the planned global sensitivity.
+
+**Choo, N. M. (2020).** *The Effects of Aircraft Use and Available Repair Spares on Aircraft Sortie Generation: A Long-Duration Logistical Wargaming Simulation Tool.* AFIT thesis. https://scholar.afit.edu/etd/4539
+Several aircraft types and bases in one model. *TPS:* precedent for variant groups (V-1 to V-7).
+
+**Sherbrooke, C. C. (1968).** "METRIC: A Multi-Echelon Technique for Recoverable Item Control." *Operations Research* 16(1): 122–141.
+**Isaacson, K. E., and P. Boren (1993).** *Dyna-METRIC Version 6: An Advanced Capability Assessment Model.* RAND R-4214-AF. https://www.rand.org/pubs/reports/R4214.html
+**LMI.** *Aircraft Sustainability Model (ASM).* https://lmi.org/asm
+Spares models: how many parts buy how much availability. *TPS:* complements; TPS takes the unit's fix rates as given, and its "down for the week" tail is where parts waits sit (F-1). LMI's ASM is a different tool despite the similar name.
+
+**Sherbrooke, C. C. (1997).** *Using Sorties vs. Flying Hours to Predict Aircraft Spares Demand.* LMI report AF501LN1. https://apps.dtic.mil/sti/pdfs/ADA331910.pdf
+Removals after the last sortie of the day ran about three times those after early sorties. *TPS:* breaks are drawn at one rate for every go (E-1); listed as a limit on the Method page.
+
+**Jewell, A., et al. (1998).** *USS Nimitz and Carrier Airwing Nine Surge Demonstration.* CNA CRM 97-111.10. https://apps.dtic.mil/sti/tr/pdf/ADA362472.pdf
+Simulated sortie distributions checked against an observed surge. *TPS:* the clearest public example of validating against a real event, which TPS's backtest (B-1) is built to do.
+
+**Marlow, D. O., S. M. Sanchez, and P. J. Sanchez (2015).** "Testing Aircraft Fleet Management Policies Using Designed Simulation Experiments." *MODSIM 2015*, 917–923. https://mssanz.org.au/modsim2015/D5/marlow.pdf
+Nearly-orthogonal Latin hypercube design over a fleet simulation. *TPS:* the defense example for the planned global sensitivity analysis.
+
 ## 5. Commercial aviation: airline operations, turnarounds, and maintenance
 
 Airlines and researchers outside defense use the same tools for the same kind of question: how a plan holds up when chance disruptions hit, and where slack or resources do the most good.

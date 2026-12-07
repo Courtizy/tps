@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.23**
+**Turn Pattern Sustainability, model `tps` 0.24**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -443,6 +443,12 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 **Rule:** When at least two changes help by a point or more (L-4 when six seeds ran, otherwise the gain on the run's own seed), the two with the largest gains are also tested together, on the same seed. The weekend tiers are alternatives, so only the best of them can be one of the two. On the 2-Go Unit with 1 spare a day, 2407 adds alone hold 89.8% of weeks but adds plus another spare hold 87.6%, because the extra spare ties up aircraft the adds would use.
 **Code:** `L3_levers/levers.py` → `combined_lever`.
 **Test:** `test_two_best_changes_combine`, `test_combined_lever_runs_on_a_real_plan`.
+
+### L-7: Changes that change no week
+**Source:** Model choice, from the 2026-12-01 red-team review: a tested option that shows exactly 0.0 on every run reads as "weekend shifts don't help", when the model simply can't represent what they would help with.
+**Rule:** A change runs on the same seed as the plan (A-6). When every outcome measure of its run (successes, components, days, goes, distributions, recovery, reported values, causes and failures) is identical to the plan's, the change made no difference on this run's weeks. It is not ranked, not paired, not combined (L-6) and not considered for the recommendation (D-4). Results lists it in one line with the reason. For weekend recovery the reason is structural: a fix either finishes inside its window or the aircraft is down for the week (F-1), so once today's weekend hours let every fix that can finish do so before next Monday's first go, more hours change nothing.
+**Code:** `L3_levers/levers.py` → `no_effect`, `split_no_effect`.
+**Test:** `test_changes_that_move_no_week_are_set_aside`.
 
 ### K-1: Which rate moves the answer most
 **Source:** Model choice; one-at-a-time sensitivity (tornado chart), as in @RISK and Law, *Simulation Modeling and Analysis*, ch. 12.

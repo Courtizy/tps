@@ -113,7 +113,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
     from tps.L0_inputs.seasonality import has_seasonality
     from tps.L3_levers.seasons import season_analysis
     from tps.L1_engine.replay import replay
-    from tps.L3_levers.levers import build_levers, combined_lever
+    from tps.L3_levers.levers import build_levers, combined_lever, split_no_effect
     from tps.L3_levers.risk import assess
     from tps.L3_levers.sensitivity import INPUTS, break_even, describe
     from tps.L3_levers.sweep import apply_patch
@@ -123,6 +123,8 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         result = run_plan(apply_patch(config, lever["patch"]), runs, seed, example_weeks=0)
         fixes.append({**{k: v for k, v in lever.items() if k != "patch"}, "record": slim(result),
                       "risk": risk_of(result["metrics"])})
+    fixes, no_effect = split_no_effect(fixes, record["metrics"])   # [L-7] changes that moved no week aren't ranked
+    dropped = {d["label"] for d in no_effect}
     margins = []
     for name in INPUTS:
         m = break_even(config, name, seed, min(1000, runs), 0.85)
@@ -136,7 +138,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
             replays[str(week)] = r
     paired = None
     if paired_runs:
-        levers = [lv for lv in build_levers(config, record["metrics"]) if lv["kind"] != "baseline"]
+        levers = [lv for lv in build_levers(config, record["metrics"]) if lv["kind"] != "baseline" and lv["label"] not in dropped]
         known = {}
         if paired_runs == runs:   # the record and the fixes above already ran the main seed at these weeks
             known[(None, seed)] = record["metrics"]["probability_success"]
@@ -145,7 +147,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         for fix in fixes:
             fix["paired"] = paired["fixes"].get(fix["label"])
     # [L-6] the two changes that help most, made together
-    levers_all = build_levers(config, record["metrics"])
+    levers_all = [lv for lv in build_levers(config, record["metrics"]) if lv["label"] not in dropped]
     base_p = record["metrics"]["probability_success"]
     gains = {f["label"]: (f["paired"]["mean"] if f.get("paired") else 100 * (f["record"]["metrics"]["probability_success"] - base_p))
              for f in fixes if f["kind"] != "baseline"}
@@ -177,7 +179,7 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         rec = risk.get("recommended")
         season = season_analysis(config, min(1000, runs), seed, plan_patch=patches.get(rec),
                                  plan_label=(risk.get("recommended_name") or rec) if rec in patches else None)
-    out = {"fixes": fixes, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
+    out = {"fixes": fixes, "no_effect": no_effect, "margins": margins, "replays": replays, "paired": paired, "risk": risk, "deeper": deeper,
            "season": season, "search": None}
     if with_search and "variant_groups" not in config:   # the pattern search moves a pooled fleet's lines only
         from tps.L3_levers.patterns import analyze, generate

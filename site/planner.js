@@ -105,7 +105,7 @@
       h("div", { class: "run-side__big" },
         h("span", { class: "run-side__pct num", text: pct(share) }),
         h("span", { class: "run-side__of", text: "of simulated weeks meet every requirement" })),
-      h("p", { class: "rx-small rx-muted", text: `With these inputs, very likely ${(m.ci95_low * 100).toFixed(1)} to ${(m.ci95_high * 100).toFixed(1)}%; the inputs themselves add more doubt` }),
+      h("p", { class: "rx-small rx-muted", text: `Simulation noise only: ${Math.floor(m.ci95_low * 100)} to ${Math.ceil(m.ci95_high * 100)}% with these inputs exactly; the input rates themselves add more doubt` }),
       h("div", { class: "run-side__pills" },
         delta !== null ? h("span", { class: `pill num ${delta >= 0 ? "is-up" : "is-down"}`, text: `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(1)} pts vs. ${ref.label}` }) : null,
         h("span", { class: `pill rx-bar-pill ${share >= 0.85 ? "is-above" : "is-below"}`, text: share >= 0.85 ? "✓ Meets the 85% bar" : "▲ Below the 85% bar" })),
@@ -127,7 +127,7 @@
     const margins = fixes ? insight.margins : null;
     const risk = fixes ? insight.risk : null;
     const same = insight && insight.key === liveRecord.metrics_fingerprint + liveRecord.seed;
-    const p = window.TPSResults.fromRecord(liveRecord, { fixes, margins, risk, deeper: same ? insight.deeper : null, season: same ? insight.season : null, search: same ? insight.search : null });
+    const p = window.TPSResults.fromRecord(liveRecord, { fixes, no_effect: fixes ? insight.noEffect : null, margins, risk, deeper: same ? insight.deeper : null, season: same ? insight.season : null, search: same ? insight.search : null });
     window.TPSResults.renderLive(box, p, async () => {
       await testFixes(liveRecord);
       if (typeof runMargins === "function" && !insight.margins) await runMargins(liveRecord);

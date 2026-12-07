@@ -874,12 +874,18 @@ async function testFixes(record) {
   box.replaceChildren(el("p", { class: "note", role: "status", text: "Testing fixes…" }));
   try {
     const variants = await main.request("levers", { config: JSON.stringify(record.config), metrics: JSON.stringify(record.metrics) });
-    const results = await runVariants(record, variants, record.iterations, (done, total) => {
+    let results = await runVariants(record, variants, record.iterations, (done, total) => {
       box.firstChild.textContent = `Tested ${done} of ${total}…`;
     });
+    // [L-7] a change that moved no simulated week isn't ranked; it is listed with the reason
+    const split = await main.request("no_effect", { base: JSON.stringify(record.metrics),
+      fixes: JSON.stringify(results.map((f) => ({ label: f.label, kind: f.kind, cost: f.cost, record: { metrics: f.record.metrics } }))) });
+    const keep = new Set(split.kept);
+    results = results.filter((f) => keep.has(f.label));
+    insight.noEffect = split.dropped;
     // [L-6] the two best changes together, then initial and residual risk [D-4]
     const changes = (list) => JSON.stringify(list.filter((f) => f.kind !== "baseline").map((f) => ({ label: f.label, metrics: f.record.metrics, cost: f.cost, escalation: f.escalation })));
-    const combo = await main.request("combine", { levers: JSON.stringify(variants), base: JSON.stringify(record.metrics), changes: changes(results) });
+    const combo = await main.request("combine", { levers: JSON.stringify(variants.filter((v) => keep.has(v.label))), base: JSON.stringify(record.metrics), changes: changes(results) });
     if (combo) {
       box.firstChild.textContent = "Testing the two best changes together…";
       const job = (await main.request("sweep_jobs", { config: JSON.stringify(record.config), variants: JSON.stringify([combo]), seed: record.seed })).jobs[0];
@@ -1507,7 +1513,7 @@ function renderReplicates(record) {
    week is the same week, so there is no range to give. */
 function ciText(m) {
   if (m.deterministic) return "Every simulated week is the same week in this mode (events evenly spread, fix times matched exactly), so there's no simulation range.";
-  return `Simulation precision: with these inputs exactly, the share is very likely between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
+  return `Simulation noise only: with these inputs exactly, the share is very likely between ${pctText(m.ci95_low, 1)} and ${pctText(m.ci95_high, 1)} (95%, from ${whole(m.iterations)} weeks).`;
 }
 
 function analystEvidence(record) {
@@ -1705,7 +1711,7 @@ function renderBacktest() {
 function printDecisionBrief(record) {
   if (!window.TPSResults) { window.print(); return; }
   const tested = insight.key === record.metrics_fingerprint + record.seed;
-  const p = window.TPSResults.fromRecord(record, tested ? { fixes: insight.fixes, margins: insight.margins, risk: insight.risk } : {});
+  const p = window.TPSResults.fromRecord(record, tested ? { fixes: insight.fixes, no_effect: insight.noEffect, margins: insight.margins, risk: insight.risk } : {});
   window.TPSResults.printBrief(p);
 }
 
