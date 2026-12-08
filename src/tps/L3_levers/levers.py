@@ -124,6 +124,49 @@ def _weekend_levers(scenario) -> list[dict[str, Any]]:
     return variants
 
 
+# The parts of a run's metrics that describe what happened in the weeks (not labels or timings).
+_OUTCOME_KEYS = ("successes", "components", "daily", "goes", "distributions", "recovery", "reported", "causes", "failures")
+
+
+# [L-7]
+def no_effect(base_metrics: dict[str, Any], metrics: dict[str, Any]) -> bool:
+    """True when a change ran on the same seed and changed nothing in any simulated week.
+
+    With common random numbers (A-6) the two runs meet the same draws week by week, so
+    identical outcome measures mean the change never altered a week. That is how weekend
+    recovery hours show up when every fix that can finish already does so before next
+    Monday's first go: more hours cannot move any result.
+    """
+    if base_metrics.get("iterations") != metrics.get("iterations"):
+        return False
+    return all(base_metrics.get(k) == metrics.get(k) for k in _OUTCOME_KEYS)
+
+
+def no_effect_reason(label: str) -> str:
+    """One plain-language reason a change could not move any week."""
+    if label.startswith("Weekend recovery"):
+        return ("A fix either finishes inside its fix window or the aircraft is down for the week. "
+                "With today's weekend hours, every fix that can finish already does before next Monday's "
+                "first go, so more weekend hours change no week. Longer weekend shifts would only matter "
+                "for repairs the model counts as down for the week, such as parts waits.")
+    return "It changed no simulated week on the same seed."
+
+
+def split_no_effect(fixes: list[dict[str, Any]], base_metrics: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split tested changes into those that moved some week and those that moved none [L-7].
+
+    fixes: [{"label", "kind", "record": {"metrics": ...}, ...}]. The baseline row is kept.
+    Returns (kept, dropped); each dropped entry is {"label", "cost", "reason"}.
+    """
+    kept, dropped = [], []
+    for fix in fixes:
+        if fix.get("kind") == "lever" and no_effect(base_metrics, fix["record"]["metrics"]):
+            dropped.append({"label": fix["label"], "cost": fix.get("cost", ""), "reason": no_effect_reason(fix["label"])})
+        else:
+            kept.append(fix)
+    return kept, dropped
+
+
 GROUPS_TO_FIX = 2   # the weakest groups get their own changes; the rest hold well enough
 
 

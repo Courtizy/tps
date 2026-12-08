@@ -141,6 +141,16 @@
       h("span", { class: "rx-grid__key" }, h("i", { class: "fail" }), ` a week that fails: ${100 - pass} of every 100 (${pass} pass)`));
   }
 
+  // Sorties flown and lost a week, beside the strict week share: a week can fly most of its sorties and still fail.
+  function sortieLine(p) {
+    const m = p.record.metrics, planned = p.simulation.inputs.weekly_sorties;
+    const flown = m.distributions.sorties_flown.mean, lost = m.causes ? m.causes.mean_lost_per_week : null;
+    if (!planned || flown === undefined) return null;
+    return h("p", { class: "rx-sorties" },
+      h("span", { class: "num rx-sorties__num", text: flown.toFixed(1) }), ` of ${planned} planned sorties fly in an average week`,
+      lost !== null ? [" · ", h("span", { class: "num rx-sorties__num", text: lost.toFixed(1) }), " lost"] : null);
+  }
+
   function answer(p) {
     const m = p.record.metrics, k = p.kpis, c = m.components;
     const share = k.weeks_meeting_every_requirement;
@@ -168,8 +178,10 @@
           h("div", { class: "rx-headline" },
             h("span", { class: "rx-headline__num num", text: pct(share, 1) }),
             h("span", { class: "rx-headline__text" }, "of simulated weeks", h("br"), "meet every requirement")),
-          h("p", { class: "rx-muted", text: `With these inputs, very likely ${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}% · about ${plural(failPerYear, "week")} a year fail` }),
-          h("span", { class: `pill rx-bar-pill ${below ? "is-below" : "is-above"}`, text: below ? "▲ Below the 85% bar" : "✓ Meets the 85% bar" })),
+          sortieLine(p),
+          h("p", { class: "rx-muted", text: `Simulation noise only: ${Math.floor(k.ci95[0] * 100)} to ${Math.ceil(k.ci95[1] * 100)}% with these inputs exactly. The input rates are the bigger uncertainty (see the sensitivity lab). About ${plural(failPerYear, "week")} a year fail.` }),
+          h("span", { class: `pill rx-bar-pill ${below ? "is-below" : "is-above"}`, text: below ? "▲ Below the 85% bar" : "✓ Meets the 85% bar" }),
+          h("p", { class: "rx-small rx-muted rx-bar-src", text: "The 85% bar is a set target carried over from the original TPS, not a published Air Force standard." })),
         weekGrid(share)),
       h("div", { class: "rx-rows" },
         h("h2", { class: "rx-sub" }, "Ways a week fails ", h("span", { class: "rx-muted", text: `(of the ${100 - Math.round(share * 100)} in 100)` })),
@@ -339,6 +351,35 @@
     return { b0, fixes };
   }
 
+  // [L-7] Changes that moved no simulated week are tested but not ranked; say which and why.
+  function noEffectNote(p, cfg) {
+    const list = p.insights.no_effect || [];
+    if (!list.length) return null;
+    const hours = list.map((d) => (d.label.match(/^Weekend recovery, (\d+) h$/) || [])[1]).filter(Boolean);
+    const names = [...(hours.length ? [`Weekend recovery at ${hours.join(", ").replace(/, (\d+)$/, " and $1")} h`] : []),
+      ...list.filter((d) => !/^Weekend recovery/.test(d.label)).map((d) => changeName(d, cfg).name)];
+    const reasons = [...new Set(list.map((d) => d.reason))];
+    return h("p", { class: "rx-small rx-muted rx-noeffect" },
+      h("strong", { text: `Tested, no effect on any result: ${names.join(", ")}. ` }), reasons.join(" "));
+  }
+
+  // [L-6] Two changes together can score below one of them alone; say why instead of leaving it to look broken.
+  function comboNote(fixes, cfg) {
+    const combo = fixes.find((f) => f.kind === "combined" && f.parts);
+    if (!combo) return null;
+    const better = fixes.filter((f) => combo.parts.includes(f.label) && f._rate > combo._rate + 0.05);
+    if (!better.length) return null;
+    const alone = better.sort((a, b) => b._rate - a._rate)[0];
+    const other = combo.parts.find((x) => x !== alone.label);
+    const spare = /spare/i.test(other || "");
+    return h("p", { class: "rx-small rx-muted rx-combo-note" },
+      h("strong", { text: `Why ${changeName(combo, cfg).name} scores below ${changeName(alone, cfg).name} alone (${Math.round(combo._rate)}% vs ${Math.round(alone._rate)}%): ` }),
+      spare
+        ? "the extra spare is one more aircraft committed each day, so it isn't free to cover a loss as an add" +
+          (/raises next Monday's recovery target/.test(combo.cost || "") ? ", and it raises next Monday's recovery target, so the week has a higher bar to clear." : ".")
+        : "the two changes draw on the same aircraft, so together they cover fewer losses than the better one alone.");
+  }
+
   function change(p) {
     const { b0, fixes } = fixRows(p);
     const base = p.record.metrics;
@@ -412,6 +453,8 @@
           return h("div", { class: "rx-group" }, h("strong", { class: `rx-group__title g-${g}`, text: title }), list.map(row),
             g === "helps" && best ? h("p", { class: "rx-small rx-best" }, "Best within the unit’s control: ", h("strong", { text: changeName(best, cfg).name }), ` (${Math.round(best._rate)}%).`) : null);
         })),
+      noEffectNote(p, cfg),
+      comboNote(fixes, cfg),
       margins.length && b0 < BAR * 100 ? h("div", { class: "rx-take" },
         h("strong", { text: "To reach 85% by changing one rate" }),
         h("ul", {},
@@ -697,7 +740,7 @@
       h("span", { class: "rx-step", text: "5 · HOW SURE" }),
       h("h2", { id: "rx-sure", class: "rx-title", text: "How much to trust the number" }),
       h("div", { class: "rx-rows" },
-        h("div", { class: "rx-row" }, h("span", { text: "95% range for the headline" }), h("span", { class: "num", text: `${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}%` })),
+        h("div", { class: "rx-row" }, h("span", { text: "95% range, simulation noise only" }), h("span", { class: "num", text: `${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}%` })),
         seeds ? h("div", { class: "rx-row" }, h("span", { text: `Same week on ${seeds.length} seeds` }), h("span", { class: "num", text: `${Math.min(...seeds).toFixed(1)} to ${Math.max(...seeds).toFixed(1)}%` })) : null,
         h("div", { class: "rx-row" }, h("span", { text: "Weeks simulated" }), h("span", { class: "num", text: sim.runs_used.toLocaleString("en-US") })),
         h("div", { class: "rx-row" }, h("span", { text: "Checked against real past weeks" }), h("span", { class: "pill rx-pill-sm", text: p.live ? "Not yet" : "Not yet: example inputs only" })),
@@ -759,7 +802,7 @@
           spare_rate: spare, commit_rate: rules.commit_rate, weekly_sorties: m.plan.planned_sorties, required_sorties: m.plan.required_sorties } },
       kpis: { weeks_meeting_every_requirement: m.probability_success, ci95: [m.ci95_low, m.ci95_high] },
       risk: riskOf(m), days, record,
-      insights: { fixes: extra.fixes || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, search: extra.search && extra.search.results ? extra.search : null, paired: null },
+      insights: { fixes: extra.fixes || null, no_effect: extra.no_effect || null, margins: extra.margins || null, risk: extra.risk || null, deeper: extra.deeper || null, season: extra.season || null, search: extra.search && extra.search.results ? extra.search : null, paired: null },
       model_version: record.model_version, commit: record.build_commit,
     };
   }

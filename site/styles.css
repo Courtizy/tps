@@ -656,6 +656,10 @@ input[type="text"], input[type="number"], select, textarea { border-radius: var(
 .rx-headline { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .rx-headline__num { font-size: clamp(56px, 9vw, 80px); font-weight: 600; line-height: 1; color: var(--accent); }
 .rx-headline__text { font-size: 22px; line-height: 1.3; }
+.rx-sorties { margin: 8px 0 4px; font-size: 15px; }
+.rx-sorties__num { font-size: 20px; font-weight: 600; }
+.rx-bar-src { margin-top: 6px; }
+.rx-noeffect, .rx-combo-note { margin-top: 10px; }
 .rx-bar-pill { align-self: flex-start; }
 .rx-bar-pill.is-below { border-color: var(--status-warning); color: var(--status-warning-text); }
 .rx-bar-pill.is-above { border-color: var(--status-good); color: var(--status-good-text); }

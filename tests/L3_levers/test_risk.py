@@ -208,3 +208,24 @@ def test_combined_lever_runs_on_a_real_plan():
     assert combo is not None
     from tps.L3_levers.sweep import apply_patch
     run_plan(apply_patch(config, combo["patch"]), 50, 3, example_weeks=0)
+
+
+def test_changes_that_move_no_week_are_set_aside():
+    # [L-7] weekend hours past what any fix can use change no week on the same seed
+    from tps.L3_levers.levers import no_effect, split_no_effect
+    from tps.L3_levers.sweep import apply_patch
+    import json
+    from pathlib import Path
+    config = json.loads((Path(__file__).resolve().parents[2] / "configs" / "public" / "two_go_unit.json").read_text())
+    config.pop("seasonality", None)
+    record = run_plan(config, 300, 5, example_weeks=0)
+    more = run_plan(apply_patch(config, {"options": {"weekend_coverage_hours": {"Sat": 24, "Sun": 24}}}), 300, 5, example_weeks=0)
+    assert no_effect(record["metrics"], more["metrics"])
+    spare = run_plan(apply_patch(config, {"rules": {"spare_rate": 0.2}}), 300, 5, example_weeks=0)
+    assert not no_effect(record["metrics"], spare["metrics"])
+    fixes = [{"label": "As planned", "kind": "baseline", "record": record},
+             {"label": "Weekend recovery, 24 h", "kind": "lever", "cost": "x", "record": more},
+             {"label": "More spares", "kind": "lever", "record": spare}]
+    kept, dropped = split_no_effect(fixes, record["metrics"])
+    assert [f["label"] for f in kept] == ["As planned", "More spares"]
+    assert dropped[0]["label"] == "Weekend recovery, 24 h" and "down for the week" in dropped[0]["reason"]

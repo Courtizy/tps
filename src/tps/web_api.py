@@ -146,6 +146,13 @@ def monthly_profile(csv_text: str) -> str:
         return json.dumps({"errors": [str(error)]})
 
 
+def no_effect(base_metrics_json: str, fixes_json: str) -> str:
+    """[L-7] Split tested changes into those that moved some week and those that moved none."""
+    from tps.L3_levers.levers import split_no_effect
+    kept, dropped = split_no_effect(json.loads(fixes_json), json.loads(base_metrics_json))
+    return json.dumps({"kept": [f["label"] for f in kept], "dropped": dropped})
+
+
 def combine(levers_json: str, base_metrics_json: str, changes_json: str) -> str:
     """The two changes that help most on this run, made together [L-6], or null.
 

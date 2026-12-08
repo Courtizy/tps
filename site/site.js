@@ -261,7 +261,20 @@
           h("ul", {}, state.backtest.sentences.map((line) => h("li", { text: line }))),
           h("p", { class: "note", text: `${state.backtest.runs.toLocaleString("en-US")} simulated weeks per prediction, seed ${state.backtest.seed}, rates from the ${state.backtest.lookback} weeks before each. Week by week: data/backtest_weeks.csv.` })) : null,
         h("p", { class: "note", text: "Done means covered by tests that run on every deploy. Done locally means run on this machine's own data, which never leaves it." })]],
-      ["limits", "Limits", [h("p", { text: "Public or synthetic inputs only, so results show the method, not any unit's readiness. Breaks are independent draws; real fleets have correlated failures. Parts supply and manpower aren't modeled yet." })]],
+      ["lineage", "Where it comes from", [
+        h("p", { text: "TPS is a light, planner-facing descendant of the Air Force's sortie-generation simulations: RAND's Logistics Composite Model (LCOM, 1968), the Air Force Studies and Analyses Agency's Sortie Generation Rate model (2002), and a run of AFIT theses on F-16 and F-35 sortie generation. Those ask how many sorties a wing can produce over months or in a surge. TPS asks the scheduler's question: will this week's turn pattern hold, and which change fixes it?" }),
+        h("p", { text: "Spares models such as RAND's METRIC family and LMI's Aircraft Sustainability Model answer a different question: which parts to stock. TPS takes the unit's fix rates as given and asks what schedule to fly. Despite the similar name, TPS is not related to LMI's tool." }),
+        h("p", { text: "Few published sortie models are checked against real history; CNA's 1997 Nimitz surge study is the clearest public example. TPS's backtest is built for that check, but it hasn't been run on real history in public." }),
+        h("p", {}, "Sources: ", h("a", { href: `${REPO}/blob/main/docs/REFERENCES.md`, text: "REFERENCES.md" }))]],
+      ["limits", "Limits", [
+        h("p", { text: "Public or synthetic inputs only, so results show the method, not any unit's readiness. What the model leaves out, and which way each gap leans:" }),
+        h("ul", {},
+          h("li", { text: "Breaks are independent draws at one rate for every sortie. Real failures cluster, and LMI found removals after the last sortie of the day run about three times higher than after early ones (Sherbrooke 1997), so late-go breaks may hurt next morning more than shown." }),
+          h("li", { text: "Each week starts fresh from the MC rate. A bad week's backlog doesn't carry into the next one, so a run of bad weeks looks better than it is." }),
+          h("li", { text: "Parts supply is not modeled. A fix either finishes inside its fix window or the aircraft is down for the week; that tail is where parts waits live. This is also why longer weekend shifts can show no effect." }),
+          h("li", { text: "Maintenance manpower is not a queue: two breaks in one shop can both get the 8-hour fix." }),
+          h("li", { text: "Aircrew, weather, range and ops cancellations are not modeled, so sortie losses here are maintenance losses only and the real rate would be lower." }),
+          h("li", { text: "Phase and scheduled inspections enter only through the starting MC rate." }))]],
       ["changelog", "Changelog", [
         h("ul", { class: "changelog" }, state.changelog.slice(0, 4).map((c) => h("li", {},
           h("span", { class: "num", text: c.version }), ` · ${c.date} · `, c.changes[0] || ""))),
