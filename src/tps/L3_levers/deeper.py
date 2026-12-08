@@ -5,7 +5,7 @@ differ only by the input that changed, not by luck.
 
   rate_sensitivity  one input at a time, a step worse and a step better [K-1]
   sweep             one input across a range [K-2]
-  two_lever_grid    break rate against fix speed [K-3]
+  two_lever_grid    break rate against fix speed [K-3] (not on Results; for analysts)
   outcome_spread    how many weeks fly, lose and recover how much [K-4]
   lab               several inputs at once, and one of them across its range [K-5]
 """
@@ -140,6 +140,5 @@ def deeper_dive(config: dict[str, Any], seed: int, iterations: int = 2000, sprea
     return {
         "sensitivity": rate_sensitivity(config, seed, iterations),
         "sweep": sweep(config, "ground_abort_rate", default_sweep_values(config), seed, iterations),
-        "grid": two_lever_grid(config, seed, iterations),
         "spread": outcome_spread(config, seed, spread_weeks),
     }

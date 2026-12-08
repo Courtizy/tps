@@ -464,7 +464,7 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 
 ### K-3: Two levers at once
 **Source:** Model choice.
-**Rule:** Break rate (today's, 10 points lower to 15 points higher, in steps of 5) against fix speed (70% to 130% of today's), every cell on the plan's seed at 2,000 weeks. Today's cell equals the plan run at the same weeks.
+**Rule:** Break rate (today's, 10 points lower to 15 points higher, in steps of 5) against fix speed (70% to 130% of today's), every cell on the plan's seed at 2,000 weeks. Today's cell equals the plan run at the same weeks. Since 0.25.0 the map is not on Results: it restated the one-rate break-even (no break or fix change alone reaches the bar), so it stays as a function for analysts.
 **Code:** `L3_levers/deeper.py` → `two_lever_grid`.
 **Test:** `test_two_lever_grid_centres_on_today`.
 

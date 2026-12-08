@@ -110,7 +110,7 @@
         h("div", { class: "lp-copy" },
           h("span", { class: "rx-step", text: "DEEPER DIVES" }),
           h("h3", { class: "lp-h", text: "Move a rate and watch the answer move." }),
-          h("p", { class: "lp-muted", text: "Under every Results section, a Deeper dive holds the analyst tools for that question: a sensitivity lab whose sliders rerun the plan in the browser, sweeps, a two-lever map, the pattern explorer and more. Every chart reads out on hover or tap and downloads as CSV or PNG." })),
+          h("p", { class: "lp-muted", text: "Under every Results section, a Deeper dive holds the analyst tools for that question: a sensitivity lab whose sliders rerun the plan in the browser, sweeps, the pattern explorer and more. Every chart reads out on hover or tap and downloads as CSV or PNG." })),
         frame("courtizy.github.io/tps/#results", "img/deeper.webp", "The sensitivity lab: sliders for MC, break, abort and fix rates, with the moved rate drawn across its range.")),
 
       h("section", { class: "lp-feature" },

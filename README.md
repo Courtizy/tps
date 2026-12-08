@@ -118,10 +118,9 @@ The Results page and the Planner's full result lead with five sections. Each end
 | Section | Tools in its Deeper dive |
 | --- | --- |
 | 1 · The answer | Outcome spread (sorties flown, lost and ready next Monday, week by week); through the year (which months fall below the bar, why, and the cheapest change that clears it), when the config has seasons |
-| 2 · Why weeks fail | Week anatomy (each day and go's miss share, spares used); watch a week, aircraft by aircraft |
-| 3 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses; a break-rate by fix-speed map; the pattern explorer (every screened week shape, run any in the Planner) |
-| 4 · Risk | Risk of each change on the DAFI 90-802 matrix |
-| 5 · How sure | Six seeds side by side for each option; all the numbers; downloads and the notebook |
+| 2 · Why weeks fail | Watch a week, aircraft by aircraft |
+| 3 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses; the pattern explorer (every screened week shape, run any in the Planner) |
+| 5 · How sure | All the numbers; downloads and the notebook |
 
 The same tools run in Python in `notebooks/deep_dive.ipynb`, on personal computers only: Python is usually not allowed on government computers. The Planner also has **Backtest and run history** below its result.
 

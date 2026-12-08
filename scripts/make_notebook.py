@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 
 from tps.L0_inputs.presets import scenario_config
 from tps.L4_evidence.runs import run_plan
-from tps.L3_levers.deeper import deeper_dive, lab
+from tps.L3_levers.deeper import deeper_dive, lab, two_lever_grid
 from tps.L3_levers.levers import build_levers
 from tps.L3_levers.risk import assess
 from tps.L3_levers.sweep import apply_patch
@@ -57,7 +57,7 @@ for i, r in enumerate(rows):
 ax.axvline(s["base"], color="k"); ax.axvline(BAR, color="goldenrod", ls="--")
 ax.set_yticks(range(len(rows)), [r["label"] for r in rows]); ax.set_xlabel("Share of weeks that hold")
 ax.set_title("Rate sensitivity: orange a step worse, blue a step better")"""),
-    ("code", """sw, g = dd["sweep"], dd["grid"]
+    ("code", """sw, g = dd["sweep"], two_lever_grid(config, SEED, 2000)
 fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4))
 a.plot([x * 100 for x in sw["x"]], sw["y"]); a.axhline(BAR, color="goldenrod", ls="--"); a.axvline(sw["now"] * 100, color="k", ls=":")
 a.set_xlabel("Ground abort rate (%)"); a.set_ylabel("Share of weeks that hold"); a.set_title("Sweep one input")
