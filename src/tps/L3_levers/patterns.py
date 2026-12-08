@@ -356,6 +356,9 @@ def _summary(c: dict[str, Any]) -> dict[str, Any]:
         "adds_per_week": m["reported"]["mean_2407_adds_per_week"],
         "resources": c.get("spares_per_week", 0) + m["reported"]["mean_2407_adds_per_week"],
         "confirmed": c.get("confirmed", False),
+        # what a planner trades off besides the hold rate [P-8]
+        "sorties_flown": m["distributions"]["sorties_flown"]["mean"],
+        "short_next_monday": m["recovery"]["share_short"],
     }
 
 
@@ -423,6 +426,7 @@ def analyze(config: dict[str, Any], results: list[dict[str, Any]], success_targe
         "frontier": frontier,
         "verdict": _verdict(scenario, success_target, focus, per_target, max_sustained, family_rows, current),
         "patterns_tested": len(tested),
+        "family_notes": FAMILY_NOTES,   # [P-8] one line per family, for the trade-off table
     }
 
 

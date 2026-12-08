@@ -171,6 +171,9 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
                   spares_available=config.get("rules", {}).get("spares_available"),
                   mission=config.get("risk", {}).get("mission"), severity=config.get("risk", {}).get("severity"))
     risk["recommended_name"] = short_change_name(risk["recommended"]) if risk["recommended"] else None
+    from tps.L3_levers.risk import add_refusal_check
+    rec_patch = {lv["label"]: lv["patch"] for lv in levers_all + ([combo] if combo else [])}.get(risk["recommended"])
+    risk["add_refused"] = add_refusal_check(config, rec_patch, runs, seed)   # [S-4]
     from tps.L3_levers.deeper import deeper_dive
     deeper = deeper_dive(config, seed, min(2000, runs), runs)   # [K-1] to [K-4], for the Results deeper dives
     season = None
@@ -202,6 +205,14 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         for i in analysis["confirm"]:
             results[i].update(metrics=run_plan(jobs[i]["config"], runs, seed, example_weeks=0)["metrics"], confirmed=True)
         analysis = analyze(config, results, 0.85)
+        # [P-8] the capacity the Results page states must rest on a full-length run, not the screen
+        for _ in range(3):
+            top = (analysis.get("max_sustained") or {}).get("best")
+            if not top or top["confirmed"]:
+                break
+            i = top["index"]
+            results[i].update(metrics=run_plan(jobs[i]["config"], runs, seed, example_weeks=0)["metrics"], confirmed=True)
+            analysis = analyze(config, results, 0.85)
         out["search"] = {"analysis": analysis, "screenWeeks": screen, "confirmWeeks": runs,
                          "spares": config.get("rules", {}).get("spare_rate", 0) or 0,
                          "adds": bool(config.get("options", {}).get("allow_2407_adds")),

@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.24**
+**Turn Pattern Sustainability, model `tps` 0.25**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -193,6 +193,12 @@ Fixes still run around the clock on weekdays (F-4), so a window that opens later
 **Code:** `L1_engine/reference.py` → `_place_events`.
 **Test:** `test_fixed_count_places_exact_breaks`, `test_fully_random_breaks_match_the_rate`.
 
+### E-6: Later goes can break more
+**Source:** Sherbrooke, C. C. (1997), *Using Sorties vs. Flying Hours to Predict Aircraft Spares Demand*, LMI AF501LN1: removals after the last sortie of the day ran about three times those after earlier sorties.
+**Rule:** `options.last_go_break_factor` (default 1) makes each day's last go break that many times as often as its earlier goes. The weights average 1 over the week's planned sorties, so the expected number of breaks stays the unit's break rate times its sorties; only where they land moves. Fully random: each sortie's chance is the rate times its weight (at most 1). Set count, random sorties: the same count, chosen by weighted sampling without replacement (Efraimidis and Spirakis 2006). Spreadsheet placement has no randomness to weight, so the factor needs one of the random modes. At 1 the engine makes exactly the draws it always has. Moving breaks later is not automatically worse: on the 2-Go Unit, a factor of 3 moves the share of weeks that hold from 24.8% to 27.4% (4,000 weeks, seed 11), because fewer first-go breaks cost fewer second-go turns and the late breaks are mostly fixed before the next morning.
+**Code:** `L0_inputs/rules.py` → `last_go_weights`; `L1_engine/reference.py` → `_place_events`.
+**Test:** `test_last_go_breaks_more_and_the_week_keeps_its_rate`, `test_last_go_break_factor_matches_reference`.
+
 ### E-3: Ground abort
 **Source:** Unit convention.
 **Rule:** The aborting aircraft goes to fix, with its clock starting at launch. The next aircraft in the fill order (S-1) launches in its place; if there is none, the sortie is lost.
@@ -236,6 +242,12 @@ Fixes still run around the clock on weekdays (F-4), so a window that opens later
 **Rule:** When allowed, any ready MC aircraft not on the front line can cover a loss. It then flies like any other aircraft, can break, and drains the pool for later days. Adds don't fail the plan's commit check (R-4). Days when actual front-line use exceeded commit are reported separately.
 **Code:** `L1_engine/reference.py` → `run_week` (`added`).
 **Test:** `test_2407_adds_cover_losses_and_count_against_commit`.
+
+### S-4: Limits on 2407 adds
+**Source:** Model choice, from the 2026-12-01 red-team review: a plan that leans on adds carries the exposure that an add is refused, and some units cap adds in a week.
+**Rule:** Two optional settings, both off by default. `options.adds_per_week_limit`: once that many adds have launched in the week, no more are offered (with variant groups, each group counts its own). `options.add_refusal_rate`: each time an add would be taken, it is refused with that chance and the sortie is lost under its usual cause; the next sortie may ask again. A refusal draw is made only when the rate is above 0, so with both off the engine makes exactly the draws it always has. Results and the brief use the refusal rate as a sensitivity: the recommended change, if it uses adds, is rerun on the same seed with 1 add in 4 refused.
+**Code:** `L1_engine/reference.py` → `run_week` (`add_approved`).
+**Test:** `test_add_limit_caps_adds_and_refusals_cut_them`, `test_add_limit_and_refusals_match_reference`.
 
 ---
 
@@ -464,7 +476,7 @@ Any figures whose lines combine to *s − a − d* give the SUTE; three independ
 
 ### K-3: Two levers at once
 **Source:** Model choice.
-**Rule:** Break rate (today's, 10 points lower to 15 points higher, in steps of 5) against fix speed (70% to 130% of today's), every cell on the plan's seed at 2,000 weeks. Today's cell equals the plan run at the same weeks.
+**Rule:** Break rate (today's, 10 points lower to 15 points higher, in steps of 5) against fix speed (70% to 130% of today's), every cell on the plan's seed at 2,000 weeks. Today's cell equals the plan run at the same weeks. Since 0.25.0 the map is not on Results: it restated the one-rate break-even (no break or fix change alone reaches the bar), so it stays as a function for analysts.
 **Code:** `L3_levers/deeper.py` → `two_lever_grid`.
 **Test:** `test_two_lever_grid_centres_on_today`.
 
@@ -538,6 +550,12 @@ Diagnostic-only families are simulated and shown, but never recommended.
 
 **Code:** `L3_levers/patterns.py` → `generate`, `analyze`, `_verdict`.
 **Test:** `test_analysis_never_recommends_diagnostic_families`, `test_verdict_reports_the_shortfall_when_the_requirement_is_out_of_reach`, `test_confirm_starts_with_the_best_shapes_at_todays_total`.
+
+### P-8: The best week this unit can fly
+**Source:** Model choice, from the 2026-12-01 red-team review: a scheduler's own questions are how many sorties to put on the schedule and how to spread them.
+**Rule:** Results has a section of its own for the pattern search. It states the unit's **capacity**: the most sorties a week whose best tested shape holds the bar (P-6 `max_sustained`) with the plan's own spares and 2407 setting. That shape is always rerun at the full run length on the run's seed before it is quoted (the export and the Planner confirm it if the screen picked it). It compares the best shape at today's weekly total with today's plan, and names a better shape only when the confirmed gain is at least a point; it gives where each one fails. A table shows the trade-offs of today's plan and each size's best confirmed shape: sorties a week, share of weeks that hold, mean sorties flown, share of weeks short next Monday, spares and 2407 adds a week. When no size holds the bar, it says shape alone can't close the gap.
+**Code:** `L3_levers/patterns.py` → `analyze`, `_summary`. The export script and the Planner confirm the capacity shape before it is quoted.
+**Test:** `test_summary_reports_trade_offs`.
 
 ### P-7: Efficient frontier
 **Source:** Model choice; multi-objective simulation-optimization (Mattila & Virtanen 2014).

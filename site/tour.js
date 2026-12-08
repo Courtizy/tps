@@ -85,7 +85,7 @@
       text: "Change any input and the result dims and says it’s out of date until you run again." },
     { page: "run", target: "#run-full", title: "The full result",
       action: async (ctx) => { await runPlanner(ctx, (cfg) => { cfg.rules.spare_rate = 0.10; }); planner().openFull(true); await sleep(400); },
-      text: "Your run in the same five sections as the Results page, each with its Deeper dive. Test the changes runs each lever on your week." },
+      text: "Your run in the same six sections as the Results page, each with its Deeper dive. Test the changes runs each lever on your week." },
     { page: "run", target: ".run-intro", title: "Your turn",
       action: async (ctx) => { planner().openFull(false); restorePlan(ctx); planner().goStep(1, false); await sleep(300); },
       text: "The plan is back as it was. Change any input and run it again." },

@@ -110,7 +110,7 @@
         h("div", { class: "lp-copy" },
           h("span", { class: "rx-step", text: "DEEPER DIVES" }),
           h("h3", { class: "lp-h", text: "Move a rate and watch the answer move." }),
-          h("p", { class: "lp-muted", text: "Under every Results section, a Deeper dive holds the analyst tools for that question: a sensitivity lab whose sliders rerun the plan in the browser, sweeps, a two-lever map, the pattern explorer and more. Every chart reads out on hover or tap and downloads as CSV or PNG." })),
+          h("p", { class: "lp-muted", text: "Under every Results section, a Deeper dive holds the analyst tools for that question: a sensitivity lab whose sliders rerun the plan in the browser, sweeps, the pattern explorer and more. Every chart reads out on hover or tap and downloads as CSV or PNG." })),
         frame("courtizy.github.io/tps/#results", "img/deeper.webp", "The sensitivity lab: sliders for MC, break, abort and fix rates, with the moved rate drawn across its range.")),
 
       h("section", { class: "lp-feature" },
@@ -269,7 +269,7 @@
       ["limits", "Limits", [
         h("p", { text: "Public or synthetic inputs only, so results show the method, not any unit's readiness. What the model leaves out, and which way each gap leans:" }),
         h("ul", {},
-          h("li", { text: "Breaks are independent draws at one rate for every sortie. Real failures cluster, and LMI found removals after the last sortie of the day run about three times higher than after early ones (Sherbrooke 1997), so late-go breaks may hurt next morning more than shown." }),
+          h("li", { text: "Breaks are independent draws. Real failures cluster. LMI found removals after the last sortie of the day run about three times higher than after early ones (Sherbrooke 1997); the examples spread breaks evenly across goes, and a unit can set its own last-go factor in the Planner." }),
           h("li", { text: "Each week starts fresh from the MC rate. A bad week's backlog doesn't carry into the next one, so a run of bad weeks looks better than it is." }),
           h("li", { text: "Parts supply is not modeled. A fix either finishes inside its fix window or the aircraft is down for the week; that tail is where parts waits live. This is also why longer weekend shifts can show no effect." }),
           h("li", { text: "Maintenance manpower is not a queue: two breaks in one shop can both get the 8-hour fix." }),

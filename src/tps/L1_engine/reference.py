@@ -16,7 +16,7 @@ from random import Random
 from typing import Any
 
 from tps.L1_engine.groups import group_streams, merge_week, week_base
-from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count
+from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count, last_go_weights
 from tps.L0_inputs.schemas import MAX_GOES, DayPlan, Options, Scenario, day_starts, window_key
 
 GOLDEN = 0.6180339887498949  # even-spread sequence for "Expected" draws
@@ -82,15 +82,24 @@ def _event_count(slots: int, rate: float) -> int:
 
 
 # [E-2]
-def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float) -> set[int]:
-    """Which planned sorties (by chronological index) get an event."""
+def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float,
+                  weights: list[float] | None = None) -> set[int]:
+    """Which planned sorties (by chronological index) get an event.
+
+    weights: relative chance per sortie, averaging 1 [E-6]; None means every sortie alike.
+    """
     if slots <= 0 or rate <= 0:
         return set()
     if mode == "Fully Random":
+        if weights is not None:
+            return {k for k in range(slots) if rng.random() < min(1.0, rate * weights[k])}
         return {k for k in range(slots) if rng.random() < rate}
     count = _event_count(slots, rate)
     if mode == "Spreadsheet":
         return {min(slots - 1, math.floor((j + offset) * slots / count)) for j in range(count)}
+    if weights is not None:   # weighted sampling without replacement (Efraimidis and Spirakis 2006)
+        keys = sorted(range(slots), key=lambda k: -(rng.random() ** (1.0 / weights[k])))
+        return set(keys[:count])
     return set(rng.sample(range(slots), count))
 
 
@@ -164,7 +173,9 @@ def run_week(
         plan = scenario.schedule.get(day, DayPlan())
         for go, count in enumerate((plan.first_go, plan.second_go, plan.third_go, plan.fourth_go)):
             slots.extend([(index, go)] * count)
-    break_slots = _place_events(len(slots), home.break_rate, options.event_mode, rng, 0.5)
+    last_go = {i: max(g for j, g in slots if j == i) for i, _ in slots}
+    weights = last_go_weights([g == last_go[i] for i, g in slots], options.last_go_break_factor)   # [E-6]
+    break_slots = _place_events(len(slots), home.break_rate, options.event_mode, rng, 0.5, weights)
     abort_slots = _place_events(len(slots), home.ground_abort_rate, options.event_mode, rng, 0.75)
 
     # [R-1]
@@ -174,6 +185,15 @@ def run_week(
     returns: list[tuple[float, int]] = []  # (ready_at, bucket hours)
     rows: list[dict[str, Any]] = []
     slot_index = 0
+    week_adds = 0
+
+    # [S-4]
+    def add_approved() -> bool:
+        if options.adds_per_week_limit is not None and week_adds >= options.adds_per_week_limit:
+            return False
+        if options.add_refusal_rate > 0 and rng.random() < options.add_refusal_rate:
+            return False
+        return True
 
     # [F-1] [F-2] [F-3] [F-6]
     def send_to_fix(jet: _Jet, event_time: float, day_index: int, reason: str = "") -> bool:
@@ -273,6 +293,9 @@ def run_week(
                         jet, tier = queue[cursor]
                         cursor += 1
                         if ready(jet):
+                            # [S-4] an add needs approval: none past the week's limit, and some are refused
+                            if tier == "2407" and not add_approved():
+                                return None
                             return jet, tier
                     return None
 
@@ -323,6 +346,7 @@ def run_week(
                     if tier == "2407" and jet.id not in added:
                         added.add(jet.id)
                         front_ids.add(jet.id)
+                        week_adds += 1
                     rebreak = False
                     if jet.latent_start is not None:
                         if jet.latent_start <= launch <= jet.latent_end:

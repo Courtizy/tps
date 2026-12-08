@@ -17,7 +17,7 @@ from random import Random
 from typing import Any
 
 from tps.L1_engine.groups import group_streams, merge_week, week_base
-from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count
+from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count, last_go_weights
 from tps.L0_inputs.schemas import MAX_GOES, DayPlan, Options, Scenario, day_starts, window_key
 
 GOLDEN = 0.6180339887498949  # even-spread sequence for "Expected" draws
@@ -85,15 +85,24 @@ def _event_count(slots: int, rate: float) -> int:
     return min(slots, max(0, math.ceil(round(slots * rate, 9))))
 
 
-def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float) -> set[int]:
-    """Which planned sorties (by chronological index) get an event."""
+def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float,
+                  weights: list[float] | None = None) -> set[int]:
+    """Which planned sorties (by chronological index) get an event.
+
+    weights: relative chance per sortie, averaging 1 [E-6]; None means every sortie alike.
+    """
     if slots <= 0 or rate <= 0:
         return set()
     if mode == "Fully Random":
+        if weights is not None:
+            return {k for k in range(slots) if rng.random() < min(1.0, rate * weights[k])}
         return {k for k in range(slots) if rng.random() < rate}
     count = _event_count(slots, rate)
     if mode == "Spreadsheet":
         return {min(slots - 1, math.floor((j + offset) * slots / count)) for j in range(count)}
+    if weights is not None:   # weighted sampling without replacement (Efraimidis and Spirakis 2006)
+        keys = sorted(range(slots), key=lambda k: -(rng.random() ** (1.0 / weights[k])))
+        return set(keys[:count])
     return set(rng.sample(range(slots), count))
 
 
@@ -137,6 +146,7 @@ class _Plan:
     event_mode: str
     break_rate: float
     abort_rate: float
+    break_weights: list[float] | None
     sheet_breaks: frozenset[int] | None
     sheet_aborts: frozenset[int] | None
     windows: tuple[tuple[float, float, str], ...]  # cumulative (hours, rate, row key), rates non-decreasing
@@ -148,6 +158,8 @@ class _Plan:
     repeat_window: float
     recur_window: float
     allow_2407: bool
+    adds_limit: int | None
+    add_refusal: float
     start_mc: int
     last: int
     coverage: list[float]
@@ -186,6 +198,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
 
     days = []
     slot_count = 0
+    last_flags: list[bool] = []
     for index, day in enumerate(all_days):
         is_flying = day in flying
         plan = scenario.schedule.get(day, DayPlan()) if is_flying else DayPlan()
@@ -195,6 +208,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         start = starts[index]
         goes = []
         if active:
+            last_go = max(g for g, n in enumerate(plan.goes) if n)
             for go, needed in enumerate((plan.first_go, plan.second_go, plan.third_go, plan.fourth_go)):
                 if needed:
                     goes.append(_Go(
@@ -206,6 +220,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
                         is_first=go == 0,
                     ))
                     slot_count += needed
+                    last_flags.extend([go == last_go] * needed)
         long_start = None
         if not allowed[index]:
             later = [j for j in range(index + 1, len(all_days)) if allowed[j]]
@@ -250,6 +265,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         break_rate=home.break_rate,
         abort_rate=home.ground_abort_rate,
         # Spreadsheet placement uses no random draws, so it is fixed for the run.
+        break_weights=last_go_weights(last_flags, options.last_go_break_factor),   # [E-6]
         sheet_breaks=frozenset(_place_events(slot_count, home.break_rate, options.event_mode, None, 0.5)) if sheet else None,
         sheet_aborts=frozenset(_place_events(slot_count, home.ground_abort_rate, options.event_mode, None, 0.75)) if sheet else None,
         windows=tuple((hours, rate, window_key(hours)) for hours, rate in windows),
@@ -261,6 +277,8 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         repeat_window=options.repeat_window_hours,
         recur_window=options.recur_window_hours,
         allow_2407=options.allow_2407_adds,
+        adds_limit=options.adds_per_week_limit,
+        add_refusal=options.add_refusal_rate,
         start_mc=start_mc,
         last=last,
         coverage=coverage_by_day(all_days, options),
@@ -295,7 +313,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
     if plan.sheet_breaks is not None:
         break_slots, abort_slots = plan.sheet_breaks, plan.sheet_aborts
     else:
-        break_slots = _place_events(plan.slot_count, plan.break_rate, plan.event_mode, rng, 0.5)
+        break_slots = _place_events(plan.slot_count, plan.break_rate, plan.event_mode, rng, 0.5, plan.break_weights)
         abort_slots = _place_events(plan.slot_count, plan.abort_rate, plan.event_mode, rng, 0.75)
 
     n = plan.start_mc
@@ -349,6 +367,13 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
 
     rows: list[dict[str, Any]] = []
     slot = 0
+    week_adds = 0
+
+    def add_approved() -> bool:   # [S-4]
+        if plan.adds_limit is not None and week_adds >= plan.adds_limit:
+            return False
+        return not (plan.add_refusal > 0 and rand() < plan.add_refusal)
+
     for day in plan.days:
         day_start = day.start
         ready_at_start = [j for j in ids if ready[j] <= day_start]
@@ -385,10 +410,16 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                 # during a go, so a plain iterator matches a re-checked queue.
                 queue = iter(primary + backups + adds)
 
+                def pick() -> int | None:
+                    jet = next(queue, None)
+                    if jet is not None and jet in adds_set and jet not in front_set and not add_approved():
+                        return None
+                    return jet
+
                 for _ in range(go.needed):
                     this_slot = slot
                     slot += 1
-                    jet = next(queue, None)
+                    jet = pick()
                     if jet is None:
                         lost += 1
                         if not go.is_first:
@@ -402,7 +433,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                         aborts += 1
                         if send_to_fix(jet, launch, day):
                             beyond += 1
-                        jet = next(queue, None)
+                        jet = pick()
                         if jet is None:
                             lost += 1
                             lost_abort += 1
@@ -418,6 +449,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                     elif jet in adds_set and jet not in front_set:
                         front_set.add(jet)
                         added += 1
+                        week_adds += 1
                     rebreak = False
                     window_start = latent_start[jet]
                     if window_start is not None:

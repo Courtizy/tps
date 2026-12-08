@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from helpers import example  # noqa: E402
 from tps.L1_engine.engine import _Draws, run_week  # noqa: E402
+from tps.L1_engine import engine  # noqa: E402
 from tps.L0_inputs.rules import RuleSet, aircraft_required, calculated_spares, commit_aircraft, day_spares, risk_band  # noqa: E402
 from tps.L4_evidence.runs import run_plan  # noqa: E402
 from tps.L0_inputs.schemas import DayPlan, load_scenario  # noqa: E402
@@ -121,3 +122,43 @@ def test_backlog_is_reported_not_pass_fail_by_default():
 # [M-8]
 def test_risk_bands():
     assert [risk_band(p) for p in (0.90, 0.85, 0.75, 0.60, 0.40)] == ["Green", "Green", "Yellow", "Orange", "Red"]
+
+
+# [E-6]
+def test_last_go_breaks_more_and_the_week_keeps_its_rate():
+    from tps.L0_inputs.rules import last_go_weights
+    assert last_go_weights([False, True], 1) is None
+    w = last_go_weights([False, False, True, True], 3.0)
+    assert w[2] == pytest.approx(3 * w[0]) and sum(w) / len(w) == pytest.approx(1.0)
+    schedule = {d: {"first_go": 6, "second_go": 4} for d in ("Mon", "Tue", "Wed", "Thu", "Fri")}
+    for mode in ("Fully Random", "Fixed Count Random Placement"):
+        config = example(inventory={"pai": 40}, rates={"mc_rate": 1.0, "break_rate": 0.2, "fix_windows": [{"hours": 8, "rate": 1.0}]},
+                         schedule=schedule,
+                         options={"event_mode": mode, "repeat_rate": 0.0, "recur_rate": 0.0, "last_go_break_factor": 3.0})
+        plan = engine.compile_plan(load_scenario(config))
+        rng = Random(9)
+        first = last = 0
+        for _ in range(3000):
+            slots = engine._place_events(plan.slot_count, 0.2, mode, rng, 0.5, plan.break_weights)
+            # each day's 10 sorties: 6 on the first go, then 4 on the last
+            first += sum(1 for k in slots if k % 10 < 6)
+            last += sum(1 for k in slots if k % 10 >= 6)
+        assert (first + last) / (3000 * 50) == pytest.approx(0.2, abs=0.01)   # the week keeps its rate
+        assert (last / 4) / (first / 6) == pytest.approx(3.0, rel=0.12)          # the last go breaks 3x as often
+
+
+# [S-4]
+def test_add_limit_caps_adds_and_refusals_cut_them():
+    import json
+    cfg = json.loads((Path(__file__).resolve().parents[2] / "configs" / "public" / "two_go_unit.json").read_text())
+    cfg.pop("seasonality", None)
+    cfg["options"]["allow_2407_adds"] = True
+    def adds(**opts):
+        c = json.loads(json.dumps(cfg)); c["options"].update(opts)
+        scenario = load_scenario(c); rng = Random(3); per_week = []
+        for _ in range(400):
+            per_week.append(sum(d["adds_2407"] for d in run_week(scenario, rng)[0]))
+        return per_week
+    free, capped, refused = adds(), adds(adds_per_week_limit=1), adds(add_refusal_rate=0.5)
+    assert max(free) > 1 and max(capped) <= 1
+    assert sum(refused) < 0.75 * sum(free)

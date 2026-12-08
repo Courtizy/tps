@@ -157,33 +157,6 @@
       dl: downloads("tps_sweep_ground_abort", () => [["ground_abort_rate", ...series.map((s) => s.name)], ...own.x.map((x, j) => [x, ...series.map((s) => s.y[j])])], () => fig.svg) };
   }
 
-  // [K-3] break rate against fix speed
-  function grid(p) {
-    const g0 = p.insights.deeper.grid, { z } = g0;
-    const bi = g0.break.findIndex((b) => Math.abs(b - g0.now.break) < 1e-6), fi = g0.fix.indexOf(1);
-    const today = bi >= 0 && fi >= 0 ? z[bi][fi] : null;
-    // Shade against this map's own range, so a plan that stays far below 85% still shows which corner helps.
-    const flat = z.flat(), lo = Math.min(...flat), hi = Math.max(...flat), span = Math.max(hi - lo, 0.05);
-    const shade = (v) => 0.1 + 0.85 * (v - lo) / span;
-    let best = { v: -1 };
-    z.forEach((r, i) => r.forEach((v, j) => { if (v > best.v) best = { v, b: g0.break[i], f: g0.fix[j] }; }));
-    const anyOk = flat.some((v) => v >= BAR);
-    const fig = figure(g0.break.length * 40 + 60, (svg, W, H) => {
-      const c = C(), m = { l: 52, r: 4, t: 44, b: 6 }, cw = (W - m.l - m.r) / g0.fix.length, ch = (H - m.t - m.b) / g0.break.length;
-      let g = tx(4, 14, "break ↓  fix speed →") ;
-      g0.fix.forEach((f, j) => { g += tx(m.l + j * cw + cw / 2, m.t - 6, `${Math.round(f * 100)}%`, "middle"); });
-      g0.break.forEach((b, i) => { g += tx(m.l - 6, m.t + i * ch + ch / 2 + 4, pct(b, 0), "end");
-        z[i].forEach((v, j) => { const now = i === bi && j === fi, ok = v >= BAR;
-          g += `<rect x="${m.l + j * cw + 1}" y="${m.t + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${c.s1}" fill-opacity="${shade(v).toFixed(3)}" stroke="${now ? c.bar : ok ? c.ink : "none"}" stroke-width="${now ? 3 : 1.5}" tabindex="0" data-tip="${esc(`<b>Break ${pct(b, 1)}, fix speed ${Math.round(g0.fix[j] * 100)}%</b><br>${pct(v)} of weeks hold${ok ? " (meets 85%)" : ""}${today !== null ? `<br>${pts(v - today)} vs today` : ""}`)}"/>`;
-          g += `<text x="${m.l + j * cw + cw / 2}" y="${m.t + i * ch + ch / 2 + 4}" text-anchor="middle" class="dd-cell${shade(v) > 0.6 ? " is-dark" : ""}" pointer-events="none">${Math.round(v * 100)}</text>`; }); });
-      svg.innerHTML = g;
-    });
-    return { name: "Two-lever map", q: "What if break rate and fix speed both change?",
-      note: `${anyOk ? "<b>Outlined cells meet 85%.</b>" : `<b>No cell reaches 85%.</b> The best is ${pct(best.v)} (break ${pct(best.b, 1)}, fix speed ${Math.round(best.f * 100)}%), so these two levers alone won't get this plan there.`} Stronger color holds more often; shading runs from this map's low (${pct(lo)}) to its high (${pct(hi)}). Today (break ${pct(g0.now.break, 1)}, fix speed 100%) is ringed${today !== null ? ` at ${pct(today)}` : ""}. Each cell runs ${g0.iterations.toLocaleString("en-US")} weeks on the plan's seed.`,
-      body: [fig],
-      dl: downloads("tps_two_lever_map", () => [["break_rate \\ fix_speed", ...g0.fix], ...g0.break.map((b, i) => [b, ...z[i]])], () => fig.svg) };
-  }
-
   // [K-4] outcome spread
   function spread(p) {
     const s = p.insights.deeper.spread, m = p.record.metrics, req = m.plan.required_sorties, target = m.recovery.target;
@@ -259,30 +232,6 @@
         ...S.map((r) => [r.month, r.success, r.ci95[0], r.ci95[1], r.vs_base, r.drivers.map((d) => `${d.driver}:${d.effect.toFixed(3)}`).join(" "), r.fix ? r.fix.label : "", r.fix ? r.fix.success : "", r.fix ? r.fix.cleared : "", r.note || ""])], () => fig.svg) };
   }
 
-  // Week anatomy: each day and go, from the run record
-  function anatomy(p) {
-    const m = p.record.metrics, days = Object.keys(m.daily).filter((d) => m.daily[d].planned_by_go && m.daily[d].planned_by_go.some((n) => n));
-    const goes = Math.max(...days.map((d) => m.daily[d].planned_by_go.filter((n) => n).length));
-    const maxMiss = Math.max(0.01, ...days.flatMap((d) => (m.daily[d].go_miss_share || []).filter((v) => v !== null)));
-    const table = h("div", { class: "dd-anat", style: `grid-template-columns: 4.5rem repeat(${goes}, minmax(0, 1fr)) minmax(0, 1.2fr)` },
-      h("span", {}), Array.from({ length: goes }, (_, g) => h("span", { class: "dd-anat__h", text: `Go ${g + 1} misses` })), h("span", { class: "dd-anat__h", text: "Spares used" }),
-      days.map((d) => { const r = m.daily[d];
-        return [h("span", { class: "dd-anat__day" }, h("b", { text: d }), h("small", { text: r.planned_by_go.slice(0, goes).join("/") })),
-          Array.from({ length: goes }, (_, g) => { const v = (r.go_miss_share || [])[g];
-            return v === null || v === undefined || !r.planned_by_go[g]
-              ? h("span", { class: "dd-anat__c is-none", text: "no go" })
-              : h("span", { class: "dd-anat__c num", tabindex: "0", style: `--a:${Math.min(1, v / maxMiss)}`,
-                "data-tip": `<b>${DAY[d] || d}, go ${g + 1}</b><br>misses its plan in ${pct(v)} of weeks<br>${r.planned_by_go[g]} sorties planned`, text: pct(v) }); }),
-          h("span", { class: "dd-anat__sp", tabindex: "0", "data-tip": `<b>${DAY[d] || d} spares</b><br>${(r.mean_spares_used || 0).toFixed(2)} used of ${r.spares_planned || 0} a week on average` },
-            h("span", { class: "dd-anat__bar" }, h("i", { style: `width:${r.spares_planned ? Math.min(100, (r.mean_spares_used || 0) / r.spares_planned * 100) : 0}%` })),
-            h("small", { class: "num", text: r.spares_planned ? `${(r.mean_spares_used || 0).toFixed(2)} of ${r.spares_planned}` : "none" }))]; }));
-    const worst = days.flatMap((d) => (m.daily[d].go_miss_share || []).map((v, g) => [v, d, g])).filter(([v]) => v !== null && v !== undefined).sort((a, b) => b[0] - a[0])[0];
-    return { wide: true, name: "Week anatomy", q: "On which day and go are sorties lost?",
-      note: worst ? `<b>${DAY[worst[1]] || worst[1]}'s go ${worst[2] + 1} misses most</b> (${pct(worst[0])} of weeks). Darker cells miss more often.` : "No go missed its plan.",
-      body: [table],
-      dl: downloads("tps_week_anatomy", () => [["day", ...Array.from({ length: goes }, (_, g) => `go${g + 1}_miss_share`), "spares_used", "spares_planned"], ...days.map((d) => [d, ...Array.from({ length: goes }, (_, g) => (m.daily[d].go_miss_share || [])[g] ?? ""), m.daily[d].mean_spares_used, m.daily[d].spares_planned])], null) };
-  }
-
   // Watch a week: one replayed week, aircraft by aircraft
   function watch(p) {
     const reps = p.insights.replays || {}, weeks = p.record.replay_weeks || {};
@@ -317,62 +266,6 @@
     return { name: "Watch a week", q: "What happened in one week, aircraft by aircraft?",
       note: "Each row is one aircraft. Hover or tap a bar for its times; ▼ marks a lost sortie. The week replays exactly from the run's seed.",
       body: [box], dl: downloads("tps_watch_a_week", () => { const R = reps[String(weeks[cur])]; return [["tail", "kind", "start_hour", "end_hour"], ...R.tails.flatMap((t) => t.bars.map((b) => [t.tail, b.kind, b.start, b.end]))]; }, () => fig && fig.svg) };
-  }
-
-  // Risk of the plan and of each change [D-4]
-  function risk(p) {
-    const R = p.insights.risk;
-    if (!R) return null;
-    const name = (l) => (window.TPSResults ? window.TPSResults.changeName({ label: l, kind: l.includes(" + ") ? "combined" : "lever", parts: l.split(" + ") }, p.record.config).name : l);
-    let pick = R.recommended || (R.changes[0] && R.changes[0].label);
-    const LV = { L: "Low", M: "Medium", H: "High", EH: "Extremely high" };
-    const box = h("div", { class: "dd-risk" });
-    function paint() {
-      const ch = R.changes.find((c) => c.label === pick);
-      const mx = h("div", { class: "rx-mx rx-mx--sm" }, h("span", {}), R.matrix.columns.map((c) => h("span", { class: "rx-mx__hd", text: c })),
-        R.matrix.rows.map((row) => [h("span", { class: "rx-mx__rh", text: `${row} ${R.matrix.severity[row]}` }),
-          R.matrix.cells[row].map((lvl, i) => { const col = R.matrix.columns[i];
-            const here = R.hazards.map((hz, k) => [hz, k, ch && ch.hazards[hz.id]]).filter(([hz, , r]) => hz.severity === row && (hz.initial.category === col || (r && r.category === col)));
-            const pins = here.flatMap(([hz, k, r]) => [hz.initial.category === col ? h("span", { class: "rx-pin rx-pin--i", text: String(k + 1) }) : null, r && r.category === col ? h("span", { class: "rx-pin rx-pin--r", text: String(k + 1) }) : null]).filter(Boolean);
-            return h("span", { class: `rx-mx__c rx-lvl--${lvl}`, tabindex: "0", "data-tip": `<b>${LV[lvl]}</b><br>${R.matrix.severity[row]}, ${R.matrix.probability[i].name}${here.map(([hz, k]) => `<br>${k + 1}. ${hz.label}`).join("")}` },
-              pins.length ? h("span", { class: "rx-mx__pins" }, pins) : lvl); })]));
-      const rows = [...R.changes].sort((a, b) => b.gain - a.gain);
-      const table = h("table", { class: "data-table dd-risk-table" },
-        h("thead", {}, h("tr", {}, h("th", { text: "Change" }), h("th", { text: "Holds" }), h("th", { text: "Gain, pts" }), h("th", { text: "Risk" }))),
-        h("tbody", {}, h("tr", {}, h("td", { text: "As written" }), h("td", { class: "num", text: pct(p.record.metrics.probability_success) }), h("td", { text: "—" }), h("td", {}, h("span", { class: `rx-lvl rx-lvl--${R.initial_overall}`, text: R.initial_overall }))),
-          rows.map((c) => h("tr", { class: c.label === pick ? "is-sel" : "", tabindex: "0", role: "button", "aria-pressed": String(c.label === pick),
-            onclick: () => { pick = c.label; paint(); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick = c.label; paint(); } } },
-            h("td", { text: name(c.label) }), h("td", { class: "num", text: pct(c.probability_success) }), h("td", { class: "num", text: pts(c.gain / 100).replace(" pts", "") }),
-            h("td", {}, h("span", { class: `rx-lvl rx-lvl--${c.overall}`, text: c.overall }))))));
-      const hz = h("table", { class: "data-table dd-risk-hz" }, h("tbody", {}, R.hazards.map((x, k) => { const r = ch && ch.hazards[x.id];
-        return h("tr", {}, h("td", { text: String(k + 1) }), h("td", { text: x.label }), h("td", { class: "num", text: `${pct(x.initial.share)} → ${r ? pct(r.share) : "—"}` })); })));
-      box.replaceChildren(h("div", { class: "dd-risk__l" }, h("p", { class: "rx-small rx-muted", text: `○ as written · ● ${ch ? name(ch.label) : ""}` }), mx, hz), h("div", { class: "dd-risk__r table-wrap" }, table));
-    }
-    paint();
-    return { wide: true, name: "Risk of each change", q: "How does each change move the risk, not just the odds?",
-      note: "Tap a change to place its hazards on the matrix next to the plan as written. Changes are ranked by gain; risk informs the choice.",
-      body: [box], dl: downloads("tps_risk_by_change", () => [["change", "holds", "gain_pts", "overall_risk", ...R.hazards.map((x) => `${x.id}_share`)],
-        ["As written", p.record.metrics.probability_success, 0, R.initial_overall, ...R.hazards.map((x) => x.initial.share)],
-        ...R.changes.map((c) => [c.label, c.probability_success, c.gain, c.overall, ...R.hazards.map((x) => (c.hazards[x.id] || {}).share ?? "")])], null) };
-  }
-
-  // Compare runs: six seeds for this plan and its siblings [L-3]
-  function compare(p, sib) {
-    const list = [p, ...sib.filter((s) => s.id !== p.id)].filter((s) => s.insights && s.insights.paired && s.insights.paired.baseline);
-    if (!list.length) return null;
-    const fig = figure(list.length * 46 + 34, (svg, W, H) => { const c = C(), m = { l: W < 520 ? 96 : 170, r: 64, t: 6, b: 24 };
-      const X = (v) => m.l + v / 100 * (W - m.l - m.r);
-      let g = `<line x1="${X(85)}" x2="${X(85)}" y1="${m.t}" y2="${H - m.b}" stroke="${c.bar}" stroke-dasharray="4 3"/>`;
-      [0, 25, 50, 75, 100].forEach((v) => { g += tx(X(v), H - 6, v, "middle"); });
-      list.forEach((s, i) => { const y = m.t + i * 46 + 20, seeds = s.insights.paired.baseline, mean = seeds.reduce((a, b) => a + b, 0) / seeds.length, col = css(`--series-${i + 1}`);
-        g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="${c.line}"/>${tx(m.l - 8, y + 4, esc(s.recovery_text || s.id), "end", "dd-lab")}`;
-        seeds.forEach((v, k) => { g += `<circle cx="${X(v)}" cy="${y}" r="5" fill="${col}" fill-opacity=".75" tabindex="0" data-tip="${esc(`<b>${s.recovery_text}, seed ${s.insights.paired.seeds[k]}</b><br>${v.toFixed(2)}% of weeks hold`)}"/>`; });
-        g += `<line x1="${X(mean)}" x2="${X(mean)}" y1="${y - 11}" y2="${y + 11}" stroke="${c.ink}" stroke-width="2.5" pointer-events="none"/>${tx(W - m.r + 6, y + 4, `${mean.toFixed(1)}%`)}`; });
-      svg.innerHTML = g; });
-    const spreadPts = (s) => Math.max(...s.insights.paired.baseline) - Math.min(...s.insights.paired.baseline);
-    return { name: "Compare runs", q: "Do six seeds agree, plan by plan?",
-      note: `<b>Each dot is one seed of ${p.insights.paired.runs.toLocaleString("en-US")} weeks.</b> This plan's seeds sit within ${spreadPts(p).toFixed(1)} points, so gaps between plans larger than that are real.`,
-      body: [fig], dl: downloads("tps_compare_runs", () => [["plan", ...list[0].insights.paired.seeds.map((s) => `seed_${s}`)], ...list.map((s) => [s.recovery_text, ...s.insights.paired.baseline])], () => fig.svg) };
   }
 
   // [K-5] The sensitivity lab: sliders rerun the engine in this browser. Only the lab's headline and
@@ -677,23 +570,24 @@
   /* ------------------------------------------------------------ the drawer */
   const SECTIONS = {
     answer: (p, sib) => [p.insights.deeper && spread(p), p.insights.season && year(p)],
-    why: (p) => [anatomy(p), watch(p)],
-    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), p.insights.deeper && grid(p), patterns(p)],
-    risk: (p) => [risk(p)],
-    sure: (p, sib) => [compare(p, sib), numbers(p), exportsTool(p)],
+    why: (p) => [watch(p)],
+    shape: (p) => [patterns(p)],
+    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib)],
+    risk: () => [],
+    sure: (p) => [numbers(p), exportsTool(p)],
   };
 
   function drawer(section, p, opts = {}) {
     ensureTip();
     let sib = [];
     const needs = !p.insights.deeper && (section === "answer" || section === "change") && opts.onCompute;
-    const search = section === "change" && !(p.insights.search && p.insights.search.results) && opts.onSearch ? {
+    const search = section === "shape" && !(p.insights.search && p.insights.search.results) && opts.onSearch ? {
       name: "Pattern explorer", q: "Is there a better shape for the week?", note: "",
       body: [h("p", { class: "rx-muted", text: "Builds about 90 week shapes around this plan's weekly total, screens each at 1,000 weeks, then reruns the leaders at this run's full length on the same seed. It keeps this plan's spares and 2407 setting. Takes a minute or more in this browser." }),
         h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onSearch, text: "Search week shapes" })], dl: null } : null;
     const list = () => [...SECTIONS[section](p, sib).filter(Boolean), search, needs ? {
       name: section === "change" ? "More tools" : "Outcome spread", q: "Compute the rest of the analyst tools for this run.", note: "",
-      body: [h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep, the two-lever map and the outcome spread take about 80 short runs. They run in this browser in about 10 seconds." }),
+      body: [h("p", { class: "rx-muted", text: "Rate sensitivity, the abort-rate sweep and the outcome spread take about 40 short runs. They run in this browser in a few seconds." }),
         h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onCompute, text: "Compute the deeper dive" })], dl: null } : null].filter(Boolean);
     let tools = list();
     if (!tools.length) return null;

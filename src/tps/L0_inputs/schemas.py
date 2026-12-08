@@ -97,6 +97,9 @@ class Options:
     fly_windows: tuple[tuple[str, float, float], ...] | None = None  # (day, first launch, last land) in clock hours, past 24 after midnight [T-4]
     repeat_rate: float = 0.0
     recur_rate: float = 0.0
+    adds_per_week_limit: int | None = None   # most 2407 adds the unit will approve in a week [S-4]
+    add_refusal_rate: float = 0.0            # share of 2407 add requests refused [S-4]
+    last_go_break_factor: float = 1.0   # the day's last go breaks this many times as often as earlier goes [E-6]
     repeat_window_hours: float = 24.0
     recur_window_hours: float = 72.0
 
@@ -393,6 +396,16 @@ def _validate_options(options: Any) -> list[str]:
     weekend = options.get("weekend_coverage_hours", {})
     if not isinstance(weekend, dict) or not all(v in COVERAGE_OPTIONS for v in weekend.values()):
         errors.append("options.weekend_coverage_hours values must be 0, 8, 12, 16, or 24")
+    limit = options.get("adds_per_week_limit")
+    if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or limit < 0):
+        errors.append("options.adds_per_week_limit must be a whole number of adds, 0 or more, or null")
+    if "add_refusal_rate" in options and not _share(options["add_refusal_rate"]):
+        errors.append("options.add_refusal_rate must be between 0 and 1")
+    factor = options.get("last_go_break_factor", 1)
+    if not isinstance(factor, (int, float)) or isinstance(factor, bool) or not 0.25 <= factor <= 5:
+        errors.append("options.last_go_break_factor must be a number from 0.25 to 5")
+    elif factor != 1 and options.get("event_mode", EVENT_MODES[1]) == "Spreadsheet":
+        errors.append("options.last_go_break_factor needs random break placement, not Spreadsheet mode")
     for key in ("repeat_rate", "recur_rate"):
         if key in options and not _share(options[key]):
             errors.append(f"options.{key} must be between 0 and 1")

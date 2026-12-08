@@ -266,3 +266,27 @@ def assess(base: dict[str, Any], changes: list[dict[str, Any]], severity: dict[s
         "severity_basis": MISSIONS[mission]["basis"],
         "missions": {k: v["name"] for k, v in MISSIONS.items()},
     }
+
+
+ADD_REFUSAL_SENSITIVITY = 0.25   # "if 1 add in 4 is refused"
+
+
+# [S-4]
+def add_refusal_check(config: dict[str, Any], plan_patch: dict[str, Any] | None, runs: int, seed: int) -> dict[str, Any] | None:
+    """What the plan holds if 1 add in 4 is refused, when the plan relies on 2407 adds.
+
+    plan_patch: the recommended change's patch, or None for the plan as written.
+    Returns None when the plan doesn't allow adds.
+    """
+    from tps.L3_levers.sweep import apply_patch
+    from tps.L4_evidence.runs import run_plan
+    planned = apply_patch(config, plan_patch or {})
+    if not planned.get("options", {}).get("allow_2407_adds"):
+        return None
+    with_adds = run_plan(planned, runs, seed, example_weeks=0)["metrics"]
+    refused = apply_patch(planned, {"options": {"add_refusal_rate": ADD_REFUSAL_SENSITIVITY}})
+    metrics = run_plan(refused, runs, seed, example_weeks=0)["metrics"]
+    return {"refusal_rate": ADD_REFUSAL_SENSITIVITY, "runs": runs,
+            "probability_success": with_adds["probability_success"],
+            "probability_success_refused": metrics["probability_success"],
+            "ci95_refused": [metrics["ci95_low"], metrics["ci95_high"]]}

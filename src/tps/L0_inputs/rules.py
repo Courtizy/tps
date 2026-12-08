@@ -86,3 +86,19 @@ def risk_band(probability: float) -> str:
         if probability >= threshold:
             return name
     return RISK_BANDS[-1][1]
+
+
+# [E-6]
+def last_go_weights(last_flags: list[bool], factor: float) -> list[float] | None:
+    """Relative break chance of each planned sortie when the day's last go breaks more.
+
+    last_flags: one entry per planned sortie in time order, True on its day's last go.
+    The last go's sorties weigh `factor` times the others, and the weights average 1, so
+    the week's expected breaks stay at the unit's break rate times its sorties. None when
+    factor is 1 (every sortie alike), so the engine keeps its original draws.
+    """
+    if factor == 1 or not last_flags:
+        return None
+    raw = [factor if flag else 1.0 for flag in last_flags]
+    mean = sum(raw) / len(raw)
+    return [w / mean for w in raw]

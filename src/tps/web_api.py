@@ -153,6 +153,13 @@ def no_effect(base_metrics_json: str, fixes_json: str) -> str:
     return json.dumps({"kept": [f["label"] for f in kept], "dropped": dropped})
 
 
+def add_refusal(config_json: str, patch_json: str, runs: int, seed: int) -> str:
+    """[S-4] What the plan holds if 1 add in 4 is refused (null when it doesn't use adds)."""
+    from tps.L3_levers.risk import add_refusal_check
+    patch = json.loads(patch_json) if patch_json else None
+    return json.dumps(add_refusal_check(json.loads(config_json), patch, int(runs), int(seed)))
+
+
 def combine(levers_json: str, base_metrics_json: str, changes_json: str) -> str:
     """The two changes that help most on this run, made together [L-6], or null.
 

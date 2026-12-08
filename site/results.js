@@ -1,4 +1,4 @@
-/* The Results screen: one page, four questions (answer, why, what to change, how sure).
+/* The Results screen: one page, six sections (answer, why, best week, what to change, risk, how sure).
    It only displays JSON written by scripts/export_site.py; no model math here. */
 (() => {
   const BAR = 0.85;                       // the success bar the page is judged against
@@ -108,6 +108,8 @@
     const group = (t) => h("span", { class: "rx-ki__group", text: t });
     const spares = inp.spare_rate ? `${pct(inp.spare_rate)}` : "none";
     const groups = p.variant_groups || [];
+    const opts = (p.record.config || {}).options || {};
+    const lastGo = opts.last_go_break_factor;   // [E-6]
     return h("div", { class: "card rx-ki" },
       h("h2", { class: "rx-card-title", text: "Key inputs" }),
       h("div", { class: "rx-ki__grid" },
@@ -117,12 +119,13 @@
         group("LOSSES"),
         row("Break rate", pct(inp.break_rate, 1)),
         row("Abort rate", pct(inp.ground_abort_rate, 1), "ground aborts"),
+        lastGo && lastGo !== 1 ? row("Last go breaks", `${lastGo}×`, "earlier goes' rate") : null,
         longest ? row(`Fixed in ${longest.hours} h`, pct(longest.rate), fix.slice(0, -1).map((w) => `${w.hours} h ${pct(w.rate)}`).join(" · ")) : null,
         group("WEEK · SORTIES"),
         row("Planned", String(inp.weekly_sorties)),
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
-        p.recovery === "flex" ? row("2407 adds", "allowed") : null,
+        p.recovery === "flex" ? row("2407 adds", "allowed", [opts.adds_per_week_limit != null ? `at most ${opts.adds_per_week_limit} a week` : "", opts.add_refusal_rate ? `${pct(opts.add_refusal_rate)} refused` : ""].filter(Boolean).join(" · ") || null) : null,
         groups.length ? [group("VARIANT GROUPS"), groups.map((g) => row(g.name, `${g.pai} aircraft`, `${g.weekly_sorties} sorties a week`))] : null),
       groups.length
         ? h("p", { class: "rx-small rx-ki__run", text: "Variant groups run from a config file for now; the Planner form edits one pooled fleet." })
@@ -333,7 +336,56 @@
         h("span", { class: "num", text: pct(g.share_of_failed_weeks) }))));
   }
 
-  /* ------------------------------------------------------------ 3 · what to change */
+  /* ------------------------------------------------------------ 3 · the best week [P-8] */
+  // Display only: every number comes from the pattern search the engine ran (tps.L3_levers.patterns).
+  function shape(p) {
+    const S = p.insights.search, cfg = p.record.config;
+    const head = [h("span", { class: "rx-step", text: "3 · THE BEST WEEK" }),
+      h("h2", { id: "rx-shape", class: "rx-title", text: "The best week this unit can fly" })];
+    const sec = (...kids) => h("section", { class: "card rx-sec", "aria-labelledby": "rx-shape" }, head, kids);
+    if (cfg.variant_groups) return sec(h("p", { class: "rx-muted", text: "The pattern search moves a pooled fleet's lines only, so it isn't offered for a mixed fleet yet." }));
+    if (!S || !S.analysis) return p.live ? sec(h("p", { class: "rx-muted", text: "How many sorties can this unit schedule, and how should they spread across the week? Search week shapes in the Deeper dive below." })) : null;
+    const A = S.analysis, bar = A.success_target, cur = A.current;
+    const cover = `${S.spares ? `${pct(S.spares)} spares` : "no spares"}${S.adds ? ", 2407 adds allowed" : ""}`;
+    const rate = (i) => (i.confirmed ? pct(i.success) : `about ${pct(i.success)}`);
+    const name = (i) => `${i.detail}`;
+    const cap = A.max_sustained;
+    const capLine = cap
+      ? h("p", { class: "rx-shape__cap" }, "With today's cover (", cover, "), this unit can sustain up to ",
+          h("strong", { class: "num", text: `${cap.weekly_sorties} sorties a week` }), ` at the ${pct(bar)} bar. Its best shape at that size is `,
+          h("strong", { text: name(cap.best) }), ` (${cap.best.family}), holding ${rate(cap.best)} of weeks.`,
+          cap.weekly_sorties < A.required_sorties ? ` That is ${A.required_sorties - cap.weekly_sorties} short of the ${A.required_sorties} required.` : ` The requirement is ${A.required_sorties}.`)
+      : h("p", { class: "rx-shape__cap" }, `No week shape tested holds ${pct(bar)} at any size from ${Math.min(...A.per_target.map((t) => t.weekly_sorties))} to ${Math.max(...A.per_target.map((t) => t.weekly_sorties))} sorties with today's cover (${cover}). Shape alone can't close the gap; cover can (see What to change).`);
+    // the best shape at today's weekly total, against today, both at full length on the same seed
+    const row = cur && A.per_target.find((t) => t.weekly_sorties === cur.weekly_sorties);
+    const alt = row && row.best;
+    const gain = alt && cur ? (alt.success - cur.success) * 100 : 0;
+    const todayLine = cur ? h("p", {},
+      alt && alt.confirmed && gain >= 1
+        ? [`At today's ${cur.weekly_sorties} sorties, `, h("strong", { text: name(alt) }), ` holds ${rate(alt)} of weeks against today's ${rate(cur)}. Today fails ${cur.fails_where}; that shape fails ${alt.fails_where}.`]
+        : `At today's ${cur.weekly_sorties} sorties, no shape tested beats today's (${rate(cur)}) by a point. Today fails ${cur.fails_where}.`) : null;
+    // trade-offs: today and the confirmed leaders
+    const leaders = [cur, ...A.per_target.map((t) => t.best).filter((b) => b && b.confirmed)]
+      .filter(Boolean).filter((x, i, all) => all.findIndex((y) => y.index === x.index) === i)
+      .sort((a, b) => a.weekly_sorties - b.weekly_sorties || b.success - a.success).slice(0, 8);
+    const notes = A.family_notes || Object.fromEntries((A.families || []).map((f) => [f.family, f.family_note]));
+    const table = h("div", { class: "table-wrap" }, h("table", { class: "data-table rx-shape__t" },
+      h("thead", {}, h("tr", {}, ["Week (sorties a day)", "Shape", "A week", "Holds", "Flown", "Short next Mon", "Spares", "Adds"].map((t) => h("th", { text: t })))),
+      h("tbody", {}, leaders.map((i) => h("tr", { class: i.is_current ? "is-today" : (cap && i.index === cap.best.index ? "is-cap" : "") },
+        h("td", { class: "num", text: `${i.detail}${i.is_current ? " (today)" : ""}` }),
+        h("td", { title: notes[i.family] || "", text: i.family }),
+        h("td", { class: "num", text: String(i.weekly_sorties) }),
+        h("td", { class: `num${i.success >= bar ? " is-ok" : ""}`, text: rate(i) }),
+        h("td", { class: "num", text: i.sorties_flown !== undefined ? i.sorties_flown.toFixed(1) : "—" }),
+        h("td", { class: "num", text: i.short_next_monday !== undefined ? pct(i.short_next_monday, 1) : "—" }),
+        h("td", { class: "num", text: (i.spares_per_week || 0).toFixed(1) }),
+        h("td", { class: "num", text: (i.adds_per_week || 0).toFixed(1) }))))));
+    const famNote = [...new Set(leaders.map((i) => i.family))].filter((f) => notes[f]).map((f) => `${f}: ${notes[f]}`).join(" ");
+    return sec(capLine, todayLine, table,
+      h("p", { class: "rx-small rx-muted", text: `Each row is the best shape tested at that size, rerun at ${S.confirmWeeks.toLocaleString("en-US")} weeks on this run's seed; "about" marks a ${S.screenWeeks.toLocaleString("en-US")}-week screen. Every shape keeps today's cover. Spares and adds are per week. ${famNote}` }));
+  }
+
+  /* ------------------------------------------------------------ 4 · what to change */
   const GROUPS = [["helps", "✓ Clearly helps"], ["little", "≈ Little or no effect"], ["more", "? Needs more runs"], ["worse", "✕ Makes it worse"]];
   // One run per change (a Planner run) has no interval, so it can't say "clearly" [L-4].
   const ONE_RUN_GROUPS = [["helps", "▲ Higher on this run"], ["little", "≈ Within a point on this run"], ["more", "? Needs more runs"], ["worse", "▼ Lower on this run"]];
@@ -349,6 +401,21 @@
     });
     fixes.sort((a, b) => b._gain - a._gain);
     return { b0, fixes };
+  }
+
+  // [S-4] If the plan leans on 2407 adds: what it holds when 1 add in 4 is refused.
+  function refusedText(p) {
+    const a = p.insights.risk && p.insights.risk.add_refused;
+    if (!a) return "";
+    const n = Math.round(1 / a.refusal_rate);
+    return `if 1 add in ${n} is refused, it holds ${pct(a.probability_success_refused)} of weeks instead of ${pct(a.probability_success)}`;
+  }
+  function refusedNote(p, cfg) {
+    const t = refusedText(p);
+    if (!t) return null;
+    const rec = p.insights.risk.recommended;
+    const who = rec ? changeName((p.insights.fixes || []).find((f) => f.label === rec) || { label: rec }, cfg).name : "The plan as written";
+    return h("p", { class: "rx-small rx-muted rx-noeffect" }, h("strong", { text: `Leaning on adds: ` }), `${who}: ${t}. Each add needs ops and maintenance approval, so a refused one is a lost sortie.`);
   }
 
   // [L-7] Changes that moved no simulated week are tested but not ranked; say which and why.
@@ -435,7 +502,7 @@
     const none = margins.filter((m) => m.status !== "reaches_at" && m.status !== "already");
     const label = (m) => ({ break_rate: "Break", mc_rate: "MC", fix_speed: "fix", ground_abort_rate: "ground abort" })[m.input] || m.label;
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-fix" },
-      h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
+      h("span", { class: "rx-step", text: "4 · WHAT TO CHANGE" }),
       h("h2", { id: "rx-fix", class: "rx-title", text: "Changes tested against this week" }),
       h("p", { class: "rx-muted", text: paired
         ? "Dot: weeks that pass with the change. Line: gain over today. Number: 95% interval from 6 paired runs. Tap a change for each seed and what it takes."
@@ -453,6 +520,7 @@
           return h("div", { class: "rx-group" }, h("strong", { class: `rx-group__title g-${g}`, text: title }), list.map(row),
             g === "helps" && best ? h("p", { class: "rx-small rx-best" }, "Best within the unit’s control: ", h("strong", { text: changeName(best, cfg).name }), ` (${Math.round(best._rate)}%).`) : null);
         })),
+      refusedNote(p, cfg),
       noEffectNote(p, cfg),
       comboNote(fixes, cfg),
       margins.length && b0 < BAR * 100 ? h("div", { class: "rx-take" },
@@ -517,7 +585,7 @@
     const share = (x) => (x === 0 ? "0%" : x < 0.001 ? `${(x * 100).toFixed(2)}%` : pct(x, 1));
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-risk" },
       h("div", { class: "rx-sec__top" },
-        h("span", { class: "rx-step", text: "4 · RISK" }),
+        h("span", { class: "rx-step", text: "5 · RISK" }),
         h("button", { type: "button", class: "secondary small no-print", onclick: () => printBrief(p), text: "Print decision brief" })),
       h("h2", { id: "rx-risk", class: "rx-title", text: rec ? "Risk today, and with the best change" : "Risk today" }),
       h("div", { class: "rx-risk-shift" },
@@ -650,6 +718,8 @@
       if (extra.length) items.push(`${Math.max(...extra.map((d) => jetsOf(recM, d) - jetsOf(m, d)))} more committed jet ${extra.length === flyDays.length ? "every flying day" : `on ${dayList(extra)}`}`);
       if (recM.recovery.target !== m.recovery.target) items.push(`next Monday's target rises from ${m.recovery.target} to ${recM.recovery.target} ready`);
       if (addsAllowed(recM)) items.push(`a 2407 add in ${pct(recM.reported.share_weeks_with_2407_adds)} of weeks (about ${recM.reported.mean_2407_adds_per_week.toFixed(1)} a week), each approved and counted against commit`);
+      const ar = refusedText(p);
+      if (ar) items.push(ar);
       return items.length ? `${items.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : rec.cost.replace(/\.?$/, ".");
     })() : "";
 
@@ -737,7 +807,7 @@
     const k = p.kpis, paired = p.insights.paired, sim = p.simulation;
     const seeds = paired ? paired.baseline : null;
     return h("section", { class: "card rx-sec", "aria-labelledby": "rx-sure" },
-      h("span", { class: "rx-step", text: "5 · HOW SURE" }),
+      h("span", { class: "rx-step", text: "6 · HOW SURE" }),
       h("h2", { id: "rx-sure", class: "rx-title", text: "How much to trust the number" }),
       h("div", { class: "rx-rows" },
         h("div", { class: "rx-row" }, h("span", { text: "95% range, simulation noise only" }), h("span", { class: "num", text: `${(k.ci95[0] * 100).toFixed(1)} to ${(k.ci95[1] * 100).toFixed(1)}%` })),
@@ -767,7 +837,7 @@
   /* ------------------------------------------------------------ deeper dives */
   // Each section gets its analyst tools in a "Deeper dive" drawer (site/deeper.js).
   function withDeeper(p, opts, live = {}) {
-    const secs = [["answer", answer(p)], ["why", why(p)], ["change", live.testCard || change(p)], ["risk", live.testCard ? null : riskSection(p)], ["sure", howSure(p)]];
+    const secs = [["answer", answer(p)], ["why", why(p)], ["shape", shape(p)], ["change", live.testCard || change(p)], ["risk", live.testCard ? null : riskSection(p)], ["sure", howSure(p)]];
     return secs.filter(([, el]) => el).map(([key, el]) => {
       const d = window.TPSDeeper && window.TPSDeeper.drawer(key, p, opts);
       if (d) el.append(d);
@@ -783,7 +853,7 @@
   }
 
   /* ------------------------------------------------------------ live runs (Planner) */
-  // A planner run in the same shape as an exported preset, so the five sections read it the same way.
+  // A planner run in the same shape as an exported preset, so the six sections read it the same way.
   function fromRecord(record, extra = {}) {
     const m = record.metrics, cfg = record.config, rates = cfg.rates || {}, rules = cfg.rules || {}, opts = cfg.options || {};
     const flying = (rules.flying_days || Object.keys(m.daily)).filter((d) => m.daily[d]);
@@ -807,12 +877,12 @@
     };
   }
 
-  // The planner's full result: the same five sections, without the example pickers.
+  // The planner's full result: the same six sections, without the example pickers.
   function renderLive(target, p, onTest, opts = {}) {
     shown.live = p;
     const fixes = p.insights.fixes;
     const testCard = h("section", { class: "card rx-sec" },
-      h("span", { class: "rx-step", text: "3 · WHAT TO CHANGE" }),
+      h("span", { class: "rx-step", text: "4 · WHAT TO CHANGE" }),
       h("h2", { class: "rx-title", text: "Test changes against this week" }),
       h("p", { class: "rx-muted", text: "Runs each change once, with your run’s seed. Takes a minute or two in this browser. One run each can’t separate small changes from chance." }),
       h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: onTest, text: "Test the changes" }));
