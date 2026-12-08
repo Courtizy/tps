@@ -39,6 +39,7 @@ self.onmessage = async (event) => {
     else if (type === "tempo") text = api.tempo(payload.sute, payload.pai, payload.days);
     else if (type === "replay") text = api.replay(payload.config, payload.seed, payload.week);
     else if (type === "no_effect") text = api.no_effect(payload.base, payload.fixes);
+    else if (type === "add_refusal") text = api.add_refusal(payload.config, payload.patch || "", payload.runs, payload.seed);
     else if (type === "combine") text = api.combine(payload.levers, payload.base, payload.changes);
     else if (type === "lab") text = api.lab(payload.config, payload.values, payload.seed, payload.iterations, payload.curve || null);
     else if (type === "deeper") text = api.deeper(payload.config, payload.seed, payload.iterations, payload.spread);

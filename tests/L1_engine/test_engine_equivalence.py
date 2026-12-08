@@ -94,3 +94,20 @@ def test_last_go_break_factor_matches_reference():
             assert engine.run_compiled_week(plan, fast_rng) == reference.run_week(scenario, ref_rng), (case, week)
         tried += 1
     assert tried > 40
+
+
+# [S-4]
+def test_add_limit_and_refusals_match_reference():
+    cases = random.Random(77)
+    for case in range(120):
+        config = _random_config(cases)
+        config["options"]["allow_2407_adds"] = True
+        config["options"]["adds_per_week_limit"] = cases.choice([None, 0, 1, 3])
+        config["options"]["add_refusal_rate"] = cases.choice([0.0, 0.25, 0.5])
+        scenario = load_scenario(config)
+        seed = cases.randrange(10**9)
+        ref_rng, fast_rng = random.Random(seed), random.Random(seed)
+        plan = engine.compile_plan(scenario)
+        for week in range(15):
+            assert engine.run_compiled_week(plan, fast_rng) == reference.run_week(scenario, ref_rng), (case, week)
+        assert ref_rng.random() == fast_rng.random(), f"case {case}: random streams diverged"

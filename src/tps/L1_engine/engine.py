@@ -158,6 +158,8 @@ class _Plan:
     repeat_window: float
     recur_window: float
     allow_2407: bool
+    adds_limit: int | None
+    add_refusal: float
     start_mc: int
     last: int
     coverage: list[float]
@@ -275,6 +277,8 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         repeat_window=options.repeat_window_hours,
         recur_window=options.recur_window_hours,
         allow_2407=options.allow_2407_adds,
+        adds_limit=options.adds_per_week_limit,
+        add_refusal=options.add_refusal_rate,
         start_mc=start_mc,
         last=last,
         coverage=coverage_by_day(all_days, options),
@@ -363,6 +367,13 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
 
     rows: list[dict[str, Any]] = []
     slot = 0
+    week_adds = 0
+
+    def add_approved() -> bool:   # [S-4]
+        if plan.adds_limit is not None and week_adds >= plan.adds_limit:
+            return False
+        return not (plan.add_refusal > 0 and rand() < plan.add_refusal)
+
     for day in plan.days:
         day_start = day.start
         ready_at_start = [j for j in ids if ready[j] <= day_start]
@@ -399,10 +410,16 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                 # during a go, so a plain iterator matches a re-checked queue.
                 queue = iter(primary + backups + adds)
 
+                def pick() -> int | None:
+                    jet = next(queue, None)
+                    if jet is not None and jet in adds_set and jet not in front_set and not add_approved():
+                        return None
+                    return jet
+
                 for _ in range(go.needed):
                     this_slot = slot
                     slot += 1
-                    jet = next(queue, None)
+                    jet = pick()
                     if jet is None:
                         lost += 1
                         if not go.is_first:
@@ -416,7 +433,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                         aborts += 1
                         if send_to_fix(jet, launch, day):
                             beyond += 1
-                        jet = next(queue, None)
+                        jet = pick()
                         if jet is None:
                             lost += 1
                             lost_abort += 1
@@ -432,6 +449,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
                     elif jet in adds_set and jet not in front_set:
                         front_set.add(jet)
                         added += 1
+                        week_adds += 1
                     rebreak = False
                     window_start = latent_start[jet]
                     if window_start is not None:

@@ -243,6 +243,12 @@ Fixes still run around the clock on weekdays (F-4), so a window that opens later
 **Code:** `L1_engine/reference.py` → `run_week` (`added`).
 **Test:** `test_2407_adds_cover_losses_and_count_against_commit`.
 
+### S-4: Limits on 2407 adds
+**Source:** Model choice, from the 2026-12-01 red-team review: a plan that leans on adds carries the exposure that an add is refused, and some units cap adds in a week.
+**Rule:** Two optional settings, both off by default. `options.adds_per_week_limit`: once that many adds have launched in the week, no more are offered (with variant groups, each group counts its own). `options.add_refusal_rate`: each time an add would be taken, it is refused with that chance and the sortie is lost under its usual cause; the next sortie may ask again. A refusal draw is made only when the rate is above 0, so with both off the engine makes exactly the draws it always has. Results and the brief use the refusal rate as a sensitivity: the recommended change, if it uses adds, is rerun on the same seed with 1 add in 4 refused.
+**Code:** `L1_engine/reference.py` → `run_week` (`add_approved`).
+**Test:** `test_add_limit_caps_adds_and_refusals_cut_them`, `test_add_limit_and_refusals_match_reference`.
+
 ---
 
 ## 6. Fixes

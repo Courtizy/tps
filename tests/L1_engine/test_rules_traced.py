@@ -145,3 +145,20 @@ def test_last_go_breaks_more_and_the_week_keeps_its_rate():
             last += sum(1 for k in slots if k % 10 >= 6)
         assert (first + last) / (3000 * 50) == pytest.approx(0.2, abs=0.01)   # the week keeps its rate
         assert (last / 4) / (first / 6) == pytest.approx(3.0, rel=0.12)          # the last go breaks 3x as often
+
+
+# [S-4]
+def test_add_limit_caps_adds_and_refusals_cut_them():
+    import json
+    cfg = json.loads((Path(__file__).resolve().parents[2] / "configs" / "public" / "two_go_unit.json").read_text())
+    cfg.pop("seasonality", None)
+    cfg["options"]["allow_2407_adds"] = True
+    def adds(**opts):
+        c = json.loads(json.dumps(cfg)); c["options"].update(opts)
+        scenario = load_scenario(c); rng = Random(3); per_week = []
+        for _ in range(400):
+            per_week.append(sum(d["adds_2407"] for d in run_week(scenario, rng)[0]))
+        return per_week
+    free, capped, refused = adds(), adds(adds_per_week_limit=1), adds(add_refusal_rate=0.5)
+    assert max(free) > 1 and max(capped) <= 1
+    assert sum(refused) < 0.75 * sum(free)

@@ -185,6 +185,15 @@ def run_week(
     returns: list[tuple[float, int]] = []  # (ready_at, bucket hours)
     rows: list[dict[str, Any]] = []
     slot_index = 0
+    week_adds = 0
+
+    # [S-4]
+    def add_approved() -> bool:
+        if options.adds_per_week_limit is not None and week_adds >= options.adds_per_week_limit:
+            return False
+        if options.add_refusal_rate > 0 and rng.random() < options.add_refusal_rate:
+            return False
+        return True
 
     # [F-1] [F-2] [F-3] [F-6]
     def send_to_fix(jet: _Jet, event_time: float, day_index: int, reason: str = "") -> bool:
@@ -284,6 +293,9 @@ def run_week(
                         jet, tier = queue[cursor]
                         cursor += 1
                         if ready(jet):
+                            # [S-4] an add needs approval: none past the week's limit, and some are refused
+                            if tier == "2407" and not add_approved():
+                                return None
                             return jet, tier
                     return None
 
@@ -334,6 +346,7 @@ def run_week(
                     if tier == "2407" and jet.id not in added:
                         added.add(jet.id)
                         front_ids.add(jet.id)
+                        week_adds += 1
                     rebreak = False
                     if jet.latent_start is not None:
                         if jet.latent_start <= launch <= jet.latent_end:

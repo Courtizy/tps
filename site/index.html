@@ -260,6 +260,15 @@
         <p id="spares-available-note" class="note">The most spares the unit can generate on a flying day, whole aircraft, 0 if none. A small fleet often can't add spares; changes then won't go past this, and 2407 adds become the cover. Leave blank for no limit.</p>
         <p id="spare-note" class="note" aria-live="polite"></p>
         <label class="check"><input id="allow_2407_adds" type="checkbox"> Allow 2407 adds (unplanned aircraft cover losses)</label>
+        <div class="rate-grid">
+        <label class="field">Most 2407 adds a week
+            <input id="adds_per_week_limit" type="number" min="0" step="1" inputmode="numeric" placeholder="No limit">
+          </label>
+        <label class="field">Adds refused
+            <span class="pct"><input id="add_refusal_rate" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="0"><span>%</span></span>
+          </label>
+        </div>
+        <p class="note">Only when adds are allowed. A limit stops adds once that many have flown in the week; a refused add is a lost sortie. Leave blank for no limit and no refusals. Results also show what the plan holds if 1 add in 4 is refused.</p>
         <label class="field">What a lost sortie costs this week
           <select id="risk_mission" aria-describedby="risk-mission-note">
             <option value="training">Routine training week</option>

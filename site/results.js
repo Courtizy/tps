@@ -108,7 +108,8 @@
     const group = (t) => h("span", { class: "rx-ki__group", text: t });
     const spares = inp.spare_rate ? `${pct(inp.spare_rate)}` : "none";
     const groups = p.variant_groups || [];
-    const lastGo = ((p.record.config || {}).options || {}).last_go_break_factor;   // [E-6]
+    const opts = (p.record.config || {}).options || {};
+    const lastGo = opts.last_go_break_factor;   // [E-6]
     return h("div", { class: "card rx-ki" },
       h("h2", { class: "rx-card-title", text: "Key inputs" }),
       h("div", { class: "rx-ki__grid" },
@@ -124,7 +125,7 @@
         row("Planned", String(inp.weekly_sorties)),
         row("Required", String(inp.required_sorties)),
         row("Spares", spares),
-        p.recovery === "flex" ? row("2407 adds", "allowed") : null,
+        p.recovery === "flex" ? row("2407 adds", "allowed", [opts.adds_per_week_limit != null ? `at most ${opts.adds_per_week_limit} a week` : "", opts.add_refusal_rate ? `${pct(opts.add_refusal_rate)} refused` : ""].filter(Boolean).join(" · ") || null) : null,
         groups.length ? [group("VARIANT GROUPS"), groups.map((g) => row(g.name, `${g.pai} aircraft`, `${g.weekly_sorties} sorties a week`))] : null),
       groups.length
         ? h("p", { class: "rx-small rx-ki__run", text: "Variant groups run from a config file for now; the Planner form edits one pooled fleet." })
@@ -353,6 +354,21 @@
     return { b0, fixes };
   }
 
+  // [S-4] If the plan leans on 2407 adds: what it holds when 1 add in 4 is refused.
+  function refusedText(p) {
+    const a = p.insights.risk && p.insights.risk.add_refused;
+    if (!a) return "";
+    const n = Math.round(1 / a.refusal_rate);
+    return `if 1 add in ${n} is refused, it holds ${pct(a.probability_success_refused)} of weeks instead of ${pct(a.probability_success)}`;
+  }
+  function refusedNote(p, cfg) {
+    const t = refusedText(p);
+    if (!t) return null;
+    const rec = p.insights.risk.recommended;
+    const who = rec ? changeName((p.insights.fixes || []).find((f) => f.label === rec) || { label: rec }, cfg).name : "The plan as written";
+    return h("p", { class: "rx-small rx-muted rx-noeffect" }, h("strong", { text: `Leaning on adds: ` }), `${who}: ${t}. Each add needs ops and maintenance approval, so a refused one is a lost sortie.`);
+  }
+
   // [L-7] Changes that moved no simulated week are tested but not ranked; say which and why.
   function noEffectNote(p, cfg) {
     const list = p.insights.no_effect || [];
@@ -455,6 +471,7 @@
           return h("div", { class: "rx-group" }, h("strong", { class: `rx-group__title g-${g}`, text: title }), list.map(row),
             g === "helps" && best ? h("p", { class: "rx-small rx-best" }, "Best within the unit’s control: ", h("strong", { text: changeName(best, cfg).name }), ` (${Math.round(best._rate)}%).`) : null);
         })),
+      refusedNote(p, cfg),
       noEffectNote(p, cfg),
       comboNote(fixes, cfg),
       margins.length && b0 < BAR * 100 ? h("div", { class: "rx-take" },
@@ -652,6 +669,8 @@
       if (extra.length) items.push(`${Math.max(...extra.map((d) => jetsOf(recM, d) - jetsOf(m, d)))} more committed jet ${extra.length === flyDays.length ? "every flying day" : `on ${dayList(extra)}`}`);
       if (recM.recovery.target !== m.recovery.target) items.push(`next Monday's target rises from ${m.recovery.target} to ${recM.recovery.target} ready`);
       if (addsAllowed(recM)) items.push(`a 2407 add in ${pct(recM.reported.share_weeks_with_2407_adds)} of weeks (about ${recM.reported.mean_2407_adds_per_week.toFixed(1)} a week), each approved and counted against commit`);
+      const ar = refusedText(p);
+      if (ar) items.push(ar);
       return items.length ? `${items.join("; ").replace(/^./, (c) => c.toUpperCase())}.` : rec.cost.replace(/\.?$/, ".");
     })() : "";
 
