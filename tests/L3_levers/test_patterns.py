@@ -135,3 +135,14 @@ def test_confirm_starts_with_the_best_shapes_at_todays_total():
 def test_web_api_round_trip():
     gen = json.loads(web_api.patterns_generate(json.dumps(example()), json.dumps({"budget": 30, "seed": 2})))
     assert gen["candidates"] and gen["targets"]
+
+
+# [P-8]
+def test_summary_reports_trade_offs():
+    from tps.L3_levers.patterns import _summary
+    config = example()
+    metrics = run_plan(config, 200, 3, example_weeks=0)["metrics"]
+    row = _summary({"index": 0, "label": "x", "family": "Flat Turns", "detail": "5-5-5-5-5", "diagnostic": False,
+                    "target": 25, "weekly_sorties": 25, "sute": 1.0, "split": "even", "metrics": metrics})
+    assert row["sorties_flown"] == metrics["distributions"]["sorties_flown"]["mean"]
+    assert row["short_next_monday"] == metrics["recovery"]["share_short"]

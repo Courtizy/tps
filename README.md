@@ -72,7 +72,7 @@ python -m http.server -d site 8000          # view at http://localhost:8000
 python app/run_private.py --config private/inputs.json   # also backtests private/history.csv if present
 ```
 
-**One results page, two data sources.** The Results tab and the Planner's full result read the same way, in five sections: the answer, why weeks fail, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side). The Planner's run gets the same drawers, plus a Backtest and run history section. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
+**One results page, two data sources.** The Results tab and the Planner's full result read the same way, in six sections: the answer, why weeks fail, the best week the unit can fly, what to change, risk, and how sure. Each section ends in a **Deeper dive** with the analyst tools for that question (the sensitivity lab, sweeps, the two-lever map, the pattern explorer, watch a week, the outcome spread, seeds side by side). The Planner's run gets the same drawers, plus a Backtest and run history section. Public results are precomputed by `scripts/export_site.py` for every synthetic preset, so the public pages never run the engine; the Planner and the private door compute the same views live.
 
 **Variant groups.** A unit that flies variants which can't stand in for each other lists them under `variant_groups`, each with its own aircraft and week; spares and 2407 adds stay inside each group, and Results name the bottleneck group. The synthetic Mixed-Variant Unit shows it. Rules V-1 to V-7 in `docs/MODEL_LOGIC.md`.
 
@@ -113,14 +113,15 @@ The **Check the model against past weeks** section loads a history file (one row
 
 ## Deeper dives: the analyst tools
 
-The Results page and the Planner's full result lead with five sections. Each ends in a **Deeper dive** drawer with the tools for that question. Every chart reads out on hover, tap or keyboard and downloads as CSV or PNG.
+The Results page and the Planner's full result lead with six sections. Each ends in a **Deeper dive** drawer with the tools for that question. Every chart reads out on hover, tap or keyboard and downloads as CSV or PNG.
 
 | Section | Tools in its Deeper dive |
 | --- | --- |
 | 1 · The answer | Outcome spread (sorties flown, lost and ready next Monday, week by week); through the year (which months fall below the bar, why, and the cheapest change that clears it), when the config has seasons |
 | 2 · Why weeks fail | Watch a week, aircraft by aircraft |
-| 3 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses; the pattern explorer (every screened week shape, run any in the Planner) |
-| 5 · How sure | All the numbers; downloads and the notebook |
+| 3 · The best week | The pattern explorer (every screened week shape, run any in the Planner) |
+| 4 · What to change | Sensitivity lab (sliders rerun the plan in the browser); rate sensitivity; an abort-rate sweep across the ways of covering losses |
+| 6 · How sure | All the numbers; downloads and the notebook |
 
 The same tools run in Python in `notebooks/deep_dive.ipynb`, on personal computers only: Python is usually not allowed on government computers. The Planner also has **Backtest and run history** below its result.
 

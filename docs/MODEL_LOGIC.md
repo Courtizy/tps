@@ -1,6 +1,6 @@
 # TPS Model Logic
 
-**Turn Pattern Sustainability, model `tps` 0.24**
+**Turn Pattern Sustainability, model `tps` 0.25**
 
 TPS answers one planning question: **can this unit fly this weekly schedule, week after week, without running out of aircraft?** It plays the week out thousands of times. Each time, breaks, aborts, and fixes land differently, and the model counts how often the plan holds up and why it fails when it doesn't.
 
@@ -550,6 +550,12 @@ Diagnostic-only families are simulated and shown, but never recommended.
 
 **Code:** `L3_levers/patterns.py` → `generate`, `analyze`, `_verdict`.
 **Test:** `test_analysis_never_recommends_diagnostic_families`, `test_verdict_reports_the_shortfall_when_the_requirement_is_out_of_reach`, `test_confirm_starts_with_the_best_shapes_at_todays_total`.
+
+### P-8: The best week this unit can fly
+**Source:** Model choice, from the 2026-12-01 red-team review: a scheduler's own questions are how many sorties to put on the schedule and how to spread them.
+**Rule:** Results has a section of its own for the pattern search. It states the unit's **capacity**: the most sorties a week whose best tested shape holds the bar (P-6 `max_sustained`) with the plan's own spares and 2407 setting. That shape is always rerun at the full run length on the run's seed before it is quoted (the export and the Planner confirm it if the screen picked it). It compares the best shape at today's weekly total with today's plan, and names a better shape only when the confirmed gain is at least a point; it gives where each one fails. A table shows the trade-offs of today's plan and each size's best confirmed shape: sorties a week, share of weeks that hold, mean sorties flown, share of weeks short next Monday, spares and 2407 adds a week. When no size holds the bar, it says shape alone can't close the gap.
+**Code:** `L3_levers/patterns.py` → `analyze`, `_summary`. The export script and the Planner confirm the capacity shape before it is quoted.
+**Test:** `test_summary_reports_trade_offs`.
 
 ### P-7: Efficient frontier
 **Source:** Model choice; multi-objective simulation-optimization (Mattila & Virtanen 2014).

@@ -571,7 +571,8 @@
   const SECTIONS = {
     answer: (p, sib) => [p.insights.deeper && spread(p), p.insights.season && year(p)],
     why: (p) => [watch(p)],
-    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib), patterns(p)],
+    shape: (p) => [patterns(p)],
+    change: (p, sib) => [labTool(p), p.insights.deeper && sensitivity(p), p.insights.deeper && sweep(p, sib)],
     risk: () => [],
     sure: (p) => [numbers(p), exportsTool(p)],
   };
@@ -580,7 +581,7 @@
     ensureTip();
     let sib = [];
     const needs = !p.insights.deeper && (section === "answer" || section === "change") && opts.onCompute;
-    const search = section === "change" && !(p.insights.search && p.insights.search.results) && opts.onSearch ? {
+    const search = section === "shape" && !(p.insights.search && p.insights.search.results) && opts.onSearch ? {
       name: "Pattern explorer", q: "Is there a better shape for the week?", note: "",
       body: [h("p", { class: "rx-muted", text: "Builds about 90 week shapes around this plan's weekly total, screens each at 1,000 weeks, then reruns the leaders at this run's full length on the same seed. It keeps this plan's spares and 2407 setting. Takes a minute or more in this browser." }),
         h("button", { type: "button", class: "primary", "data-needs-idle": "", onclick: opts.onSearch, text: "Search week shapes" })], dl: null } : null;

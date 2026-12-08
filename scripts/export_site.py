@@ -205,6 +205,14 @@ def insights_for(config: dict, record: dict, runs: int, seed: int, with_search: 
         for i in analysis["confirm"]:
             results[i].update(metrics=run_plan(jobs[i]["config"], runs, seed, example_weeks=0)["metrics"], confirmed=True)
         analysis = analyze(config, results, 0.85)
+        # [P-8] the capacity the Results page states must rest on a full-length run, not the screen
+        for _ in range(3):
+            top = (analysis.get("max_sustained") or {}).get("best")
+            if not top or top["confirmed"]:
+                break
+            i = top["index"]
+            results[i].update(metrics=run_plan(jobs[i]["config"], runs, seed, example_weeks=0)["metrics"], confirmed=True)
+            analysis = analyze(config, results, 0.85)
         out["search"] = {"analysis": analysis, "screenWeeks": screen, "confirmWeeks": runs,
                          "spares": config.get("rules", {}).get("spare_rate", 0) or 0,
                          "adds": bool(config.get("options", {}).get("allow_2407_adds")),

@@ -1019,6 +1019,14 @@ async function searchPatterns(record) {
       const confirmed = await runVariants(record, analysis.confirm.map((i) => gen.candidates[i]), record.iterations, (done, total) => setBusy(true, `Confirming leaders ${done} of ${total}…`));
       analysis.confirm.forEach((i, k) => { results[i] = { ...confirmed[k], confirmed: true }; });
       analysis = await analyze();
+      // [P-8] the capacity Results states rests on a full-length run, not the screen
+      for (let k = 0; k < 3; k++) {
+        const top = analysis.max_sustained && analysis.max_sustained.best;
+        if (!top || top.confirmed) break;
+        const [run] = await runVariants(record, [gen.candidates[top.index]], record.iterations, () => setBusy(true, "Confirming the capacity…"));
+        results[top.index] = { ...run, confirmed: true };
+        analysis = await analyze();
+      }
     }
     const cfg = record.config;
     insight.search = { gen, results, analysis, screenWeeks, confirmWeeks: record.iterations,
