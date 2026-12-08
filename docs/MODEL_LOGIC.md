@@ -193,6 +193,12 @@ Fixes still run around the clock on weekdays (F-4), so a window that opens later
 **Code:** `L1_engine/reference.py` → `_place_events`.
 **Test:** `test_fixed_count_places_exact_breaks`, `test_fully_random_breaks_match_the_rate`.
 
+### E-6: Later goes can break more
+**Source:** Sherbrooke, C. C. (1997), *Using Sorties vs. Flying Hours to Predict Aircraft Spares Demand*, LMI AF501LN1: removals after the last sortie of the day ran about three times those after earlier sorties.
+**Rule:** `options.last_go_break_factor` (default 1) makes each day's last go break that many times as often as its earlier goes. The weights average 1 over the week's planned sorties, so the expected number of breaks stays the unit's break rate times its sorties; only where they land moves. Fully random: each sortie's chance is the rate times its weight (at most 1). Set count, random sorties: the same count, chosen by weighted sampling without replacement (Efraimidis and Spirakis 2006). Spreadsheet placement has no randomness to weight, so the factor needs one of the random modes. At 1 the engine makes exactly the draws it always has. Moving breaks later is not automatically worse: on the 2-Go Unit, a factor of 3 moves the share of weeks that hold from 24.8% to 27.4% (4,000 weeks, seed 11), because fewer first-go breaks cost fewer second-go turns and the late breaks are mostly fixed before the next morning.
+**Code:** `L0_inputs/rules.py` → `last_go_weights`; `L1_engine/reference.py` → `_place_events`.
+**Test:** `test_last_go_breaks_more_and_the_week_keeps_its_rate`, `test_last_go_break_factor_matches_reference`.
+
 ### E-3: Ground abort
 **Source:** Unit convention.
 **Rule:** The aborting aircraft goes to fix, with its clock starting at launch. The next aircraft in the fill order (S-1) launches in its place; if there is none, the sortie is lost.

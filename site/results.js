@@ -108,6 +108,7 @@
     const group = (t) => h("span", { class: "rx-ki__group", text: t });
     const spares = inp.spare_rate ? `${pct(inp.spare_rate)}` : "none";
     const groups = p.variant_groups || [];
+    const lastGo = ((p.record.config || {}).options || {}).last_go_break_factor;   // [E-6]
     return h("div", { class: "card rx-ki" },
       h("h2", { class: "rx-card-title", text: "Key inputs" }),
       h("div", { class: "rx-ki__grid" },
@@ -117,6 +118,7 @@
         group("LOSSES"),
         row("Break rate", pct(inp.break_rate, 1)),
         row("Abort rate", pct(inp.ground_abort_rate, 1), "ground aborts"),
+        lastGo && lastGo !== 1 ? row("Last go breaks", `${lastGo}×`, "earlier goes' rate") : null,
         longest ? row(`Fixed in ${longest.hours} h`, pct(longest.rate), fix.slice(0, -1).map((w) => `${w.hours} h ${pct(w.rate)}`).join(" · ")) : null,
         group("WEEK · SORTIES"),
         row("Planned", String(inp.weekly_sorties)),

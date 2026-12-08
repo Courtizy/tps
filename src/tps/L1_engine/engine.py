@@ -17,7 +17,7 @@ from random import Random
 from typing import Any
 
 from tps.L1_engine.groups import group_streams, merge_week, week_base
-from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count
+from tps.L0_inputs.rules import aircraft_required, can_use_long_fix, commit_aircraft, day_spares, floor_count, last_go_weights
 from tps.L0_inputs.schemas import MAX_GOES, DayPlan, Options, Scenario, day_starts, window_key
 
 GOLDEN = 0.6180339887498949  # even-spread sequence for "Expected" draws
@@ -85,15 +85,24 @@ def _event_count(slots: int, rate: float) -> int:
     return min(slots, max(0, math.ceil(round(slots * rate, 9))))
 
 
-def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float) -> set[int]:
-    """Which planned sorties (by chronological index) get an event."""
+def _place_events(slots: int, rate: float, mode: str, rng: Random, offset: float,
+                  weights: list[float] | None = None) -> set[int]:
+    """Which planned sorties (by chronological index) get an event.
+
+    weights: relative chance per sortie, averaging 1 [E-6]; None means every sortie alike.
+    """
     if slots <= 0 or rate <= 0:
         return set()
     if mode == "Fully Random":
+        if weights is not None:
+            return {k for k in range(slots) if rng.random() < min(1.0, rate * weights[k])}
         return {k for k in range(slots) if rng.random() < rate}
     count = _event_count(slots, rate)
     if mode == "Spreadsheet":
         return {min(slots - 1, math.floor((j + offset) * slots / count)) for j in range(count)}
+    if weights is not None:   # weighted sampling without replacement (Efraimidis and Spirakis 2006)
+        keys = sorted(range(slots), key=lambda k: -(rng.random() ** (1.0 / weights[k])))
+        return set(keys[:count])
     return set(rng.sample(range(slots), count))
 
 
@@ -137,6 +146,7 @@ class _Plan:
     event_mode: str
     break_rate: float
     abort_rate: float
+    break_weights: list[float] | None
     sheet_breaks: frozenset[int] | None
     sheet_aborts: frozenset[int] | None
     windows: tuple[tuple[float, float, str], ...]  # cumulative (hours, rate, row key), rates non-decreasing
@@ -186,6 +196,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
 
     days = []
     slot_count = 0
+    last_flags: list[bool] = []
     for index, day in enumerate(all_days):
         is_flying = day in flying
         plan = scenario.schedule.get(day, DayPlan()) if is_flying else DayPlan()
@@ -195,6 +206,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         start = starts[index]
         goes = []
         if active:
+            last_go = max(g for g, n in enumerate(plan.goes) if n)
             for go, needed in enumerate((plan.first_go, plan.second_go, plan.third_go, plan.fourth_go)):
                 if needed:
                     goes.append(_Go(
@@ -206,6 +218,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
                         is_first=go == 0,
                     ))
                     slot_count += needed
+                    last_flags.extend([go == last_go] * needed)
         long_start = None
         if not allowed[index]:
             later = [j for j in range(index + 1, len(all_days)) if allowed[j]]
@@ -250,6 +263,7 @@ def compile_plan(scenario: Scenario) -> _Plan | _GroupedPlan:
         break_rate=home.break_rate,
         abort_rate=home.ground_abort_rate,
         # Spreadsheet placement uses no random draws, so it is fixed for the run.
+        break_weights=last_go_weights(last_flags, options.last_go_break_factor),   # [E-6]
         sheet_breaks=frozenset(_place_events(slot_count, home.break_rate, options.event_mode, None, 0.5)) if sheet else None,
         sheet_aborts=frozenset(_place_events(slot_count, home.ground_abort_rate, options.event_mode, None, 0.75)) if sheet else None,
         windows=tuple((hours, rate, window_key(hours)) for hours, rate in windows),
@@ -295,7 +309,7 @@ def run_compiled_week(plan: _Plan | _GroupedPlan, rng: Random) -> tuple[list[dic
     if plan.sheet_breaks is not None:
         break_slots, abort_slots = plan.sheet_breaks, plan.sheet_aborts
     else:
-        break_slots = _place_events(plan.slot_count, plan.break_rate, plan.event_mode, rng, 0.5)
+        break_slots = _place_events(plan.slot_count, plan.break_rate, plan.event_mode, rng, 0.5, plan.break_weights)
         abort_slots = _place_events(plan.slot_count, plan.abort_rate, plan.event_mode, rng, 0.75)
 
     n = plan.start_mc

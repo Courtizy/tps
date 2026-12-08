@@ -312,6 +312,7 @@ function configToForm(cfg) {
   $("sun_hours").value = String(weekend.Sun ?? 24);
   $("repeat_rate").value = toPct(options.repeat_rate ?? 0);
   $("recur_rate").value = toPct(options.recur_rate ?? 0);
+  $("last_go_break_factor").value = options.last_go_break_factor && options.last_go_break_factor !== 1 ? String(options.last_go_break_factor) : "";
   $("allow_2407_adds").checked = Boolean(options.allow_2407_adds);
   $("risk_mission").value = (cfg.risk && cfg.risk.mission) || "training";
   buildGrid(cfg, profile.goes_per_day);
@@ -374,6 +375,8 @@ function formToConfig() {
   };
   cfg.options.repeat_rate = fromPct($("repeat_rate").value || 0);
   cfg.options.recur_rate = fromPct($("recur_rate").value || 0);
+  const lastGo = Number($("last_go_break_factor").value || 1);   // [E-6] blank means every go alike
+  if (lastGo !== 1) cfg.options.last_go_break_factor = lastGo; else delete cfg.options.last_go_break_factor;
   cfg.options.allow_2407_adds = $("allow_2407_adds").checked;
   const seasons = seasonFromForm();
   if (seasons) cfg.seasonality = seasons; else delete cfg.seasonality;
@@ -546,7 +549,7 @@ const FIELD_LABELS = {
   "rates.mc_rate": "Mission capable", "rates.break_rate": "Break (Code 3)", "rates.ground_abort_rate": "Ground abort",
   "rates.fix_8hr_rate": "Fixed within 8 hours", "rates.fix_12hr_rate": "Fixed within 12 hours",
   "rates.fix_24hr_rate": "Fixed within 24 hours", "rules.commit_rate": "Commit rate", "rules.spare_rate": "Spare rate",
-  "options.repeat_rate": "Repeat", "options.recur_rate": "Recur",
+  "options.repeat_rate": "Repeat", "options.recur_rate": "Recur", "options.last_go_break_factor": "Last go breaks",
 };
 const WINDOW_TEXT = [[/^rates\.fix_windows\[(\d+)\]\.hours must be above the window before it$/, (m, i) => `Fix window ${Number(i) + 1}: hours must be longer than the window above it`],
   [/^rates\.fix_windows\[(\d+)\]\.rate must be between 0 and 1$/, (m, i) => `Fix window ${Number(i) + 1}: share fixed must be between 0% and 100%`],
@@ -558,6 +561,8 @@ const WINDOW_TEXT = [[/^rates\.fix_windows\[(\d+)\]\.hours must be above the win
 const friendly = (text) => WINDOW_TEXT.reduce((t, [pattern, to]) => t.replace(pattern, to), text)
   .replace(/^([a-z_]+(?:\.[a-z_0-9]+)?) must be between 0 and 1$/, (m, key) => (FIELD_LABELS[key] ? `${FIELD_LABELS[key]} must be between 0% and 100%` : m))
   .replace(/^(inventory\.pai|required_sorties) must be/, (m, key) => `${FIELD_LABELS[key]} must be`)
+  .replace(/^options\.last_go_break_factor must be a number from 0\.25 to 5$/, "Last go breaks must be from 0.25 to 5 times earlier goes")
+  .replace(/^options\.last_go_break_factor needs random break placement, not Spreadsheet mode$/, "Last go breaks needs random break placement: choose set count or fully random")
   .replace(/^schedule\.(\w+)\.second_go/, "$1 turns").replace(/^schedule\.(\w+)\.first_go/, "$1 first go")
   .replace(/^schedule\.(\w+)\.spares/, "$1 spares").replace(/^schedule\.(\w+): /, "$1: ")
   .replace("options.repeat_rate + recur_rate must not exceed 1", "Repeat + recur must not exceed 100%");
@@ -1350,6 +1355,7 @@ function inputsView(record) {
     ["2407 adds", o.allow_2407_adds ? "Allowed" : "Not allowed"],
     ["Weekend repair hours", `Sat ${weekend.Sat ?? 24}, Sun ${weekend.Sun ?? 24}`],
     ["Repeat / recur", `${pct(o.repeat_rate ?? 0)} / ${pct(o.recur_rate ?? 0)}`],
+    o.last_go_break_factor && o.last_go_break_factor !== 1 ? ["Last go breaks", `${o.last_go_break_factor}× earlier goes`] : null,
     ["Breaks placed / fixes", `${o.event_mode || "Fixed Count Random Placement"} / ${o.fix_mode || "Random"}`],
     ["Required sorties", `${record.required_sorties ?? c.required_sorties}${record.required_from_sute ? " (from SUTE)" : ""}`],
   ];
@@ -1357,7 +1363,7 @@ function inputsView(record) {
   return [
     el("h3", { id: "inputs-h", text: "Inputs and sources" }),
     el("div", { class: "table-wrap" }, el("table", { class: "data-table" }, el("tbody", {},
-      rows.map(([k, v]) => el("tr", {}, el("td", { text: k }), el("td", { text: v })))))),
+      rows.filter(Boolean).map(([k, v]) => el("tr", {}, el("td", { text: k }), el("td", { text: v })))))),
     sources.length ? el("dl", { class: "record-facts" }, sources.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])) : null,
     el("p", { class: "note", text: `Model ${record.model_version}, build ${String(record.build_commit).slice(0, 7)}, seed ${record.seed}, config fingerprint ${record.config_fingerprint.slice(0, 16)}. Every rule is described in MODEL_LOGIC.md, and the sources for the methods are in REFERENCES.md.` }),
   ];

@@ -215,6 +215,10 @@
         <label class="field">Recur (re-breaks within 3 days)
             <span class="pct"><input id="recur_rate" type="number" min="0" max="100" step="0.1" inputmode="decimal"><span>%</span></span>
           </label>
+        <label class="field">Last go breaks (× earlier goes)
+            <input id="last_go_break_factor" type="number" min="0.25" max="5" step="0.25" inputmode="decimal" placeholder="1">
+            <span class="note">1 spreads breaks evenly. LMI found removals after the day's last sortie about 3× earlier ones. The week's total breaks stay the same; only where they land moves. Not with evenly spread placement.</span>
+          </label>
           </div>
           </div>
         </details>
